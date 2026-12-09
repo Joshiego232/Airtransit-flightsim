@@ -141,7 +141,7 @@ function addCockpit(parent: THREE.Group) {
       parent,
       new THREE.BoxGeometry(0.43, 0.62, 0.09),
       glass,
-      [x, 1.28, -16.65],
+      [x * 0.9, 1.17, -15.95],
       [-0.17, x * 0.09, 0]
     );
     pane.castShadow = false;
@@ -152,7 +152,7 @@ function addCockpit(parent: THREE.Group) {
       parent,
       new THREE.BoxGeometry(0.1, 0.58, 0.52),
       glass,
-      [side * 1.18, 1.12, -15.95],
+      [side * 1.25, 0.96, -15.1],
       [0, side * 0.2, 0.05]
     );
   }
@@ -161,7 +161,6 @@ function addCockpit(parent: THREE.Group) {
     new THREE.TorusGeometry(1.45, 0.018, 6, 48),
     material(0x9da7a7, 0.7)
   );
-  noseSeam.rotation.x = Math.PI / 2;
   noseSeam.position.set(0, 0, -16.25);
   noseSeam.scale.set(1, 0.92, 1);
   parent.add(noseSeam);
