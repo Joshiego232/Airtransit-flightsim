@@ -62,6 +62,7 @@ function makeNoiseTexture(kind: "grass" | "asphalt", size = 512): THREE.CanvasTe
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.repeat.set(grass ? 42 : 1, grass ? 48 : 1);
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
@@ -371,7 +372,7 @@ function createCity(scene: THREE.Scene) {
   for (let i = 0; i < 46; i += 1) {
     const col = i % 4;
     const row = Math.floor(i / 4);
-    const x = 518 + col * 77 + (cityRand() - 0.5) * 28;
+    const x = 540 + col * 78 + (cityRand() - 0.5) * 18;
     const z = -555 + row * 190 + (cityRand() - 0.5) * 46;
     const width = 24 + cityRand() * 27;
     const depth = 24 + cityRand() * 34;
@@ -505,6 +506,12 @@ function createAirportGround(scene: THREE.Scene, grassTexture: THREE.Texture, as
   for (const x of [-26, 26]) {
     addBox(scene, [0.55, 0.05, 1360], [x, 0.27, 0], white, { cast: false });
   }
+  // Darkened touchdown rubber deposits add a subtle used-runway texture.
+  const rubber = makeMaterial(0x34383a, 1);
+  for (const z of [-455, 455]) {
+    addBox(scene, [13, 0.025, 92], [-8.5, 0.263, z], rubber, { cast: false, receive: false });
+    addBox(scene, [13, 0.025, 92], [8.5, 0.263, z], rubber, { cast: false, receive: false });
+  }
   // Parallel taxiway and three lead-off connectors.
   addBox(scene, [25, 0.3, 1110], [78, 0.12, 0], asphalt, { cast: false });
   addBox(scene, [0.65, 0.05, 1080], [78, 0.3, 0], yellow, { cast: false });
@@ -619,7 +626,11 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
     const distance = Math.sqrt(nx * nx + nz * nz);
     const coast = THREE.MathUtils.smoothstep(distance, 0.78, 1.02);
     const lowHills = Math.sin(x * 0.008) * 1.8 + Math.cos(z * 0.006) * 1.4 + Math.sin((x + z) * 0.004) * 1.1;
-    return lowHills * (1 - coast) - coast * 7.5;
+    // Keep pavement, terminal aprons and the small city district level with their foundations.
+    const airportFlat = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 380, 520)) * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 740, 850));
+    const cityFlat = THREE.MathUtils.smoothstep(Math.abs(x), 440, 500) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 780, 860)) * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 760, 850));
+    const flatten = Math.max(airportFlat, cityFlat);
+    return lowHills * (1 - coast) * (1 - flatten) - coast * 7.5;
   };
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(4200, 4200),
@@ -652,7 +663,7 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
   terrainGeometry.computeVertexNormals();
   const terrain = new THREE.Mesh(
     terrainGeometry,
-    new THREE.MeshStandardMaterial({ map: grassTexture, roughness: 1, vertexColors: true })
+    new THREE.MeshStandardMaterial({ map: grassTexture, bumpMap: grassTexture, bumpScale: 0.045, roughness: 1, vertexColors: true })
   );
   terrain.receiveShadow = true;
   scene.add(terrain);
