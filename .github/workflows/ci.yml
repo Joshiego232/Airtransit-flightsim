@@ -16,10 +16,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm install
-      - name: Type-check and build client
+        run: npm install --no-audit --no-fund
+      - name: Type-check and build client and API
         run: npm run build
-      - name: Verify API entrypoint
-        run: npx tsx --version
