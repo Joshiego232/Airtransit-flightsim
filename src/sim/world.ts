@@ -690,19 +690,19 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
 
 export function addAirportParkedAircraft(scene: THREE.Scene) {
   const first = createAircraftModel(0x1c6775);
-  first.position.set(185, 3.4, -112);
+  first.position.set(185, 3.18, -112);
   first.rotation.y = Math.PI * 0.5;
   first.scale.setScalar(0.82);
   scene.add(first);
 
   const second = createAircraftModel(0xb9bfc2);
-  second.position.set(188, 3.4, 112);
+  second.position.set(188, 2.72, 112);
   second.rotation.y = Math.PI * 0.5;
   second.scale.setScalar(0.7);
   scene.add(second);
 
   const regional = createAircraftModel(0x9a6d3b);
-  regional.position.set(335, 3.1, 302);
+  regional.position.set(335, 2.25, 302);
   regional.rotation.y = -Math.PI * 0.5;
   regional.scale.setScalar(0.58);
   scene.add(regional);
