@@ -23,7 +23,7 @@ const airport = {
 
 const aircraft = {
   id: "a320",
-  name: "Airbus A320",
+  name: "Airbus A320-200 (Sharklets) · CFM56-5B",
   model: "Single-aisle twin-engine airliner",
   cruiseSpeedKt: 447,
   maxTakeoffMassKg: 78000
