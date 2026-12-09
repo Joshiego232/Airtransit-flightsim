@@ -1,1 +1,102 @@
-# Airtransit-flightsim
+# Airtransit Flight Simulator
+
+Airtransit is a browser-based, full-stack flight-simulation project. The first milestone is intentionally narrow: one coastal airport, one controllable aircraft, a handcrafted airport environment and a small persistent flight-services API.
+
+## First playable slice
+
+- **Airport:** Norman Manley International Airport (MKJP), Kingston, Jamaica. The environment is a custom, locally generated interpretation for the simulator rather than a survey-accurate airport reconstruction.
+- **Flyable aircraft:** one A320-style narrow-body jet. A few stationary aircraft provide apron activity; they are not separately flyable.
+- **Start positions:** gate stand or runway 12.
+- **Airport detail:** runway and threshold paint, runway edge lights, taxiway centerlines and blue edge lights, apron stands, terminal glazing, a control tower, service buildings, support vehicles and static aircraft.
+- **Gate operation:** the passenger boarding bridge starts retracted. It moves only after a user request while the aircraft is parked at the designated stand. It does not automatically chase or attach to a moving aircraft.
+- **Scenery:** a coastal terrain mesh, water, procedural grass and asphalt textures, instanced grass blades, palm trees, broadleaf trees, flowering trees, pines, roadside detail and a small city district.
+- **Lighting:** directional sunlight, hemisphere fill, a restrained ambient contribution, tone mapping, soft shadow maps and distance fog.
+- **Full-stack services:** an Express API provides airport/aircraft configuration, a persisted pilot session and a local flight-event log. Data is stored under .data/ and is intentionally ignored by Git.
+
+The airport, aircraft and most environmental objects are generated from code. No paid model packs or external 3D asset downloads are required for the first slice.
+
+## Run locally
+
+Requires Node.js 20 or newer.
+
+~~~
+npm install
+npm run dev
+~~~
+
+The Vite client runs on **5173** and the Express API runs on **3001**. Open the Vite URL shown by the terminal.
+
+### GitHub Codespaces
+
+1. Open this repository in a Codespace.
+2. In the terminal, run npm install.
+3. Run npm run dev.
+4. Open the forwarded **5173** port in the Ports tab. The client proxies /api requests to the API service on port **3001**.
+
+The Vite server binds to 0.0.0.0, so the forwarded preview is reachable from the browser. Port 3001 does not need to be made public.
+
+## Production build
+
+~~~
+npm run build
+npm start
+~~~
+
+The build creates the client in dist/. The Express server serves that build and the API from the same origin.
+
+## Flight controls
+
+| Input | Action |
+|---|---|
+| W / S | Pitch up / down |
+| A / D | Bank left / right |
+| Q / E | Rudder / ground steering |
+| Shift | Increase throttle |
+| Ctrl | Decrease throttle |
+| Space | Apply wheel brakes while held |
+| C | Toggle chase / cinematic camera |
+| Mouse wheel | Zoom camera |
+| On-screen slider | Set throttle |
+| Parking brake button | Toggle wheel brakes |
+| Request jet bridge | Deploy/retract the bridge when stationary at stand 01 |
+
+To depart from the gate, release the parking brake if set, increase throttle, and steer away from the terminal. For a runway start, build speed along runway 12 and gently raise the nose near takeoff speed. The flight model is deliberately simplified and is a starting point for later aerodynamic work, not a certified aircraft-performance model.
+
+## Project layout
+
+~~~
+src/
+  App.tsx                 Launch screen and in-flight HUD
+  components/
+    FlightCanvas.tsx      Three.js canvas lifecycle
+  shared/
+    types.ts              Shared client/server data contracts
+  sim/
+    aircraft.ts           Procedural aircraft geometry
+    world.ts              Airport, terrain, trees, city and lighting scene
+    FlightSimulator.ts    Input, simplified flight dynamics and camera
+  main.tsx
+  styles.css
+server/
+  index.ts                Express API and local persistence
+docs/
+  ROADMAP.md
+~~~
+
+## API endpoints
+
+- GET /api/health — service health.
+- GET /api/config — airport and aircraft metadata.
+- GET /api/session and PUT /api/session — read or update pilot callsign and preferred start.
+- GET /api/flights — recent flight events.
+- POST /api/flights — log session start, takeoff or landing.
+
+## Development notes
+
+- Keep the first milestone focused on visual quality, airport layout and one reliable aircraft.
+- Prefer instanced meshes for repeated foliage, grass and facade elements to control draw calls.
+- Keep the scene playable on integrated graphics: cap device pixel ratio, use a single primary shadow-casting sun, and profile before increasing foliage or shadow-map density.
+- Keep the jet bridge command-driven. Do not add proximity-based automatic movement.
+- Avoid adding map/airport selection complexity until the current airport has a stable visual baseline.
+
+See docs/ROADMAP.md for the staged expansion plan.
