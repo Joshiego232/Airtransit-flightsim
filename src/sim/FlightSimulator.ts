@@ -3,7 +3,7 @@ import type { FlightLogEntry, StartMode, Telemetry } from "../shared/types";
 import { createAircraftModel } from "./aircraft";
 import { addAirportParkedAircraft, createAirportWorld, type AirportWorld } from "./world";
 
-const GROUND_CLEARANCE = 3.42;
+const GROUND_CLEARANCE = 3.76;
 const METRES_PER_SECOND_TO_KNOTS = 1.943844;
 const METRES_TO_FEET = 3.28084;
 
