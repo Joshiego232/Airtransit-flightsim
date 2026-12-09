@@ -1,6 +1,6 @@
 # Airtransit Flight Simulator
 
-Airtransit is a browser-based, full-stack flight-simulation project. The first milestone is intentionally narrow: one coastal airport, one controllable aircraft, a handcrafted airport environment and a small persistent flight-services API.
+Airtransit is a browser-based, full-stack flight-simulation project. The first milestone is intentionally narrow: one coastal airport, one A320-200 Sharklet aircraft, a handcrafted airport environment and a small persistent flight-services API.
 
 ## First playable slice
 
