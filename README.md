@@ -5,7 +5,7 @@ Airtransit is a browser-based, full-stack flight-simulation project. The first m
 ## First playable slice
 
 - **Airport:** Norman Manley International Airport (MKJP), Kingston, Jamaica. The environment is a custom, locally generated interpretation for the simulator rather than a survey-accurate airport reconstruction.
-- **Flyable aircraft:** one A320-style narrow-body jet. A few stationary aircraft provide apron activity; they are not separately flyable.
+- **Flyable aircraft:** one dimensioned Airbus A320-200 with Sharklets and CFM56-style engines. A few stationary aircraft provide apron activity; they are not separately flyable.
 - **Start positions:** gate stand or runway 12.
 - **Airport detail:** runway and threshold paint, runway edge lights, taxiway centerlines and blue edge lights, apron stands, terminal glazing, a control tower, service buildings, support vehicles and static aircraft.
 - **Gate operation:** the passenger boarding bridge starts retracted. It moves only after a user request while the aircraft is parked at the designated stand. It does not automatically chase or attach to a moving aircraft.
