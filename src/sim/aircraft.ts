@@ -74,10 +74,8 @@ function addFuselageStripe(parent: THREE.Group, side: -1 | 1, zStart: number, zE
     const axial = Math.abs(z);
     let localRadius = radius;
     if (axial > 13) localRadius -= Math.min(0.48, (axial - 13) * 0.12);
-    const vertical = Math.max(-1, Math.min(1, y / localRadius));
     const x = side * Math.sqrt(Math.max(0, localRadius * localRadius - y * y));
     points.push(new THREE.Vector3(x, y, z));
-    void vertical;
   }
   const curve = new THREE.CatmullRomCurve3(points);
   const stripe = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.065, 6, false), mat);
@@ -253,10 +251,23 @@ function addEngine(parent: THREE.Group, side: -1 | 1, engineMat: THREE.Material,
   }
 }
 
+function applyWingDihedral(surface: THREE.Mesh) {
+  // A320 wings rise gently from the root toward the Sharklet tips (about five degrees).
+  const positions = surface.geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < positions.count; i += 1) {
+    const span = Math.max(0, Math.abs(positions.getX(i)) - 2.85);
+    positions.setZ(i, positions.getZ(i) + span * Math.tan(5 * Math.PI / 180));
+  }
+  positions.needsUpdate = true;
+  surface.geometry.computeVertexNormals();
+  surface.geometry.computeBoundingBox();
+  surface.geometry.computeBoundingSphere();
+}
+
 function addWinglet(parent: THREE.Group, side: -1 | 1, livery: THREE.Material, lower: THREE.Material) {
-  const baseX = side * 17.35;
+  const baseX = side * 17.78;
   const winglet = new THREE.Group();
-  winglet.position.set(baseX, -0.03, 3.35);
+  winglet.position.set(baseX, 1.07, 3.35);
   parent.add(winglet);
 
   const profile = new THREE.Shape();
@@ -356,6 +367,7 @@ function addWingDetails(parent: THREE.Group) {
       panelMat,
       0.025
     );
+    applyWingDihedral(flap);
     flap.castShadow = false;
 
     const aileron = addHorizontalSurface(
@@ -371,6 +383,7 @@ function addWingDetails(parent: THREE.Group) {
       panelMat,
       0.02
     );
+    applyWingDihedral(aileron);
     aileron.castShadow = false;
 
     // Slat lines along the leading edge, plus a small fence at the inner wing.
@@ -454,7 +467,7 @@ export function createAircraftModel(liveryColor: THREE.ColorRepresentation = 0x2
   ).scale.set(0.92, 1, 0.75);
 
   // Main wing: 35.80 m span with Sharklets, swept leading edge and tapered tips.
-  addHorizontalSurface(
+  const mainWing = addHorizontalSurface(
     aircraft,
     [
       [-2.85, -4.8],
@@ -471,9 +484,10 @@ export function createAircraftModel(liveryColor: THREE.ColorRepresentation = 0x2
     wingMat,
     0.12
   );
+  applyWingDihedral(mainWing);
 
   // Lower wing panel overlays, flap lines and under-wing track fairings.
-  addHorizontalSurface(
+  const lowerWing = addHorizontalSurface(
     aircraft,
     [
       [-2.8, -4.65],
@@ -490,6 +504,7 @@ export function createAircraftModel(liveryColor: THREE.ColorRepresentation = 0x2
     lowerWingMat,
     0.025
   );
+  applyWingDihedral(lowerWing);
   addWingDetails(aircraft);
   addWinglet(aircraft, -1, tailMat, lowerWingMat);
   addWinglet(aircraft, 1, tailMat, lowerWingMat);
