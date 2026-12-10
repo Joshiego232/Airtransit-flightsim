@@ -62,6 +62,20 @@ test("takeoff flap setting lowers stall speed and adds lift", () => {
   assert.ok(takeoffFlaps.liftAcceleration > clean.liftAcceleration);
 });
 
+test("Boeing 777 uses its wide-body mass and wing area", () => {
+  const a320StallSpeed = calculateStallSpeed(0, 0, "a320");
+  const b777StallSpeed = calculateStallSpeed(0, 0, "b777");
+
+  assert.ok(b777StallSpeed > a320StallSpeed);
+  const a320Lift = calculateAerodynamicForces({
+    speed: 80, pitch: 0.18, verticalSpeed: 0, altitude: 0, gearExtension: 1, aircraftId: "a320"
+  }).liftAcceleration;
+  const b777Lift = calculateAerodynamicForces({
+    speed: 80, pitch: 0.18, verticalSpeed: 0, altitude: 0, gearExtension: 1, aircraftId: "b777"
+  }).liftAcceleration;
+  assert.ok(b777Lift < a320Lift);
+});
+
 test("ground braking is limited by wheel load and lift unloads the wheels", () => {
   const rolling = calculateGroundAcceleration(0, 0, 0, 0);
   const braking = calculateGroundAcceleration(0, 0, 0, 1);

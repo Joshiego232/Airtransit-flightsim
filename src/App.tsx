@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlightCanvas } from "./components/FlightCanvas";
 import { FlightSimulator } from "./sim/FlightSimulator";
-import type { AirportConfig, AircraftConfig, PilotSession, StartMode, Telemetry } from "./shared/types";
+import type { AircraftConfig, AircraftId, AirportConfig, PilotSession, StartMode, Telemetry } from "./shared/types";
 
 const fallbackAirport: AirportConfig = {
   id: "mkjp",
@@ -13,12 +13,30 @@ const fallbackAirport: AirportConfig = {
   runwayLengthM: 2720
 };
 
+<<<<<<< HEAD
 const fallbackAircraft: AircraftConfig = {
   id: "a320",
   name: "Airbus A320-200 (Sharklets)",
   model: "Single-aisle twin-engine airliner",
   cruiseSpeedKt: 447,
   maxTakeoffMassKg: 78000
+=======
+const aircraftOptions: Record<AircraftId, AircraftConfig> = {
+  a320: {
+    id: "a320",
+    name: "Airbus A320neo",
+    model: "Single-aisle twin-engine airliner",
+    cruiseSpeedKt: 447,
+    maxTakeoffMassKg: 78000
+  },
+  b777: {
+    id: "b777",
+    name: "Boeing 777",
+    model: "Long-haul wide-body twinjet",
+    cruiseSpeedKt: 490,
+    maxTakeoffMassKg: 351500
+  }
+>>>>>>> eb49de4 (newly added boeing777 model and textures, updated FlightSimulator.ts to handle model loading errors, modified server/index.ts to validate aircraft ID, and updated App.tsx to display aircraft options with icons.)
 };
 
 const emptyTelemetry: Telemetry = {
@@ -40,16 +58,23 @@ type ApiStatus = "checking" | "online" | "offline";
 
 export default function App() {
   const [airport, setAirport] = useState(fallbackAirport);
-  const [aircraft, setAircraft] = useState(fallbackAircraft);
+  const [selectedAircraftId, setSelectedAircraftId] = useState<AircraftId>("a320");
   const [callsign, setCallsign] = useState("AIRTRANSIT 01");
   const [preferredStart, setPreferredStart] = useState<StartMode>("gate");
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [flightsLogged, setFlightsLogged] = useState(0);
   const [started, setStarted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [cameraSensitivity, setCameraSensitivity] = useState(1);
+  const [shadowsEnabled, setShadowsEnabled] = useState(true);
   const [telemetry, setTelemetry] = useState(emptyTelemetry);
   const [braking, setBraking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const simulatorRef = useRef<FlightSimulator | null>(null);
+  const settingsRef = useRef({ cameraSensitivity, shadowsEnabled });
+  settingsRef.current = { cameraSensitivity, shadowsEnabled };
+  const selectedAircraft = aircraftOptions[selectedAircraftId];
 
   useEffect(() => {
     let active = true;
@@ -65,7 +90,6 @@ export default function App() {
     ]).then(([config, session]) => {
       if (!active) return;
       if (config.airport) setAirport(config.airport);
-      if (config.aircraft) setAircraft(config.aircraft);
       if (session.callsign) setCallsign(session.callsign);
       if (session.preferredStart === "runway" || session.preferredStart === "gate") {
         setPreferredStart(session.preferredStart);
@@ -84,6 +108,10 @@ export default function App() {
 
   const handleSimulatorReady = useCallback((simulator: FlightSimulator | null) => {
     simulatorRef.current = simulator;
+    if (simulator) {
+      simulator.setCameraSensitivity(settingsRef.current.cameraSensitivity);
+      simulator.setShadowsEnabled(settingsRef.current.shadowsEnabled);
+    }
   }, []);
 
   const handleFlightEvent = useCallback((event: "takeoff" | "landing", current: Telemetry) => {
@@ -92,6 +120,7 @@ export default function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         event,
+        aircraft: selectedAircraftId,
         speedKt: current.speedKt,
         altitudeFt: current.altitudeFt
       })
@@ -99,10 +128,11 @@ export default function App() {
       if (!response.ok) throw new Error("Flight log could not be saved");
       if (event === "landing") setFlightsLogged((count) => count + 1);
     }).catch(() => setApiStatus("offline"));
-  }, []);
+  }, [selectedAircraftId]);
 
   const startFlight = async () => {
     setErrorMessage("");
+    setPaused(false);
     try {
       const response = await fetch("/api/session", {
         method: "PUT",
@@ -114,7 +144,7 @@ export default function App() {
       await fetch("/api/flights", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: "session-start", speedKt: 0, altitudeFt: 0 })
+        body: JSON.stringify({ event: "session-start", aircraft: selectedAircraftId, speedKt: 0, altitudeFt: 0 })
       });
     } catch {
       setApiStatus("offline");
@@ -143,6 +173,35 @@ export default function App() {
   const toggleCamera = () => {
     simulatorRef.current?.toggleCamera();
     if (simulatorRef.current) setTelemetry(simulatorRef.current.snapshot());
+  };
+
+  const handlePauseChange = useCallback((next: boolean) => {
+    setPaused(next);
+    if (!next) setShowSettings(false);
+  }, []);
+
+  const togglePause = () => {
+    simulatorRef.current?.togglePause();
+  };
+
+  const returnToAircraftSelection = () => {
+    simulatorRef.current?.setPaused(false);
+    setStarted(false);
+    setPaused(false);
+    setShowSettings(false);
+    setBraking(false);
+    setTelemetry(emptyTelemetry);
+    setErrorMessage("");
+  };
+
+  const updateCameraSensitivity = (value: number) => {
+    setCameraSensitivity(value);
+    simulatorRef.current?.setCameraSensitivity(value);
+  };
+
+  const updateShadowsEnabled = (enabled: boolean) => {
+    setShadowsEnabled(enabled);
+    simulatorRef.current?.setShadowsEnabled(enabled);
   };
 
   const toggleFullscreen = () => {
@@ -178,7 +237,7 @@ export default function App() {
           <div className="eyebrow"><span className="eyebrow-line" /> THE WORLD, FROM THE FLIGHT DECK</div>
           <h1>Fly the island.<br /><span>Feel the detail.</span></h1>
           <p className="launch-copy">
-            A focused first chapter: one coastal airport, one aircraft, handcrafted ground scenery and a flight model built to grow.
+            Choose an aircraft, pick a start position, and fly from a handcrafted coastal airport.
           </p>
 
           <div className="airport-card">
@@ -195,6 +254,36 @@ export default function App() {
               <div><span>RUNWAY</span><strong>{airport.runway}</strong></div>
               <div><span>LENGTH</span><strong>{airport.runwayLengthM.toLocaleString()} M</strong></div>
               <div><span>ENVIRONMENT</span><strong>COASTAL / TROPICAL</strong></div>
+            </div>
+          </div>
+
+          <div className="start-block aircraft-select-block">
+            <div className="section-label">SELECT AIRCRAFT</div>
+            <div className="start-options">
+              {(Object.keys(aircraftOptions) as AircraftId[]).map((id) => {
+                const option = aircraftOptions[id];
+                const selected = id === selectedAircraftId;
+                return (
+                  <button
+                    key={id}
+                    className={selected ? "start-option selected" : "start-option"}
+                    aria-pressed={selected}
+                    onClick={() => setSelectedAircraftId(id)}
+                  >
+                    <span className={id === "a320"
+                      ? "option-icon aircraft-option-icon"
+                      : "option-icon aircraft-option-icon b777"}
+                    >
+                      {id === "a320" ? "A" : "777"}
+                    </span>
+                    <span className="option-copy">
+                      <strong>{option.name}</strong>
+                      <small>{option.model} · {option.cruiseSpeedKt} kt</small>
+                    </span>
+                    <span className="option-check">{selected ? "✓" : ""}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -240,9 +329,11 @@ export default function App() {
     <main className="sim-stage">
       <FlightCanvas
         startMode={preferredStart}
+        aircraftId={selectedAircraftId}
         onTelemetry={handleTelemetry}
         onFlightEvent={handleFlightEvent}
         onReady={handleSimulatorReady}
+        onPauseChange={handlePauseChange}
         onError={setErrorMessage}
       />
       <div className="scene-vignette" />
@@ -261,6 +352,7 @@ export default function App() {
         <div className="topbar-actions">
           <span className="api-indicator"><i className={apiStatus === "online" ? "status-dot" : "status-dot muted"} /> {apiStatus === "online" ? "SYNCED" : "LOCAL"}</span>
           <button className="icon-button" title="Toggle cinematic camera (C)" onClick={toggleCamera}>◉</button>
+          <button className="icon-button" title="Pause (Escape)" aria-label="Pause simulation" onClick={togglePause}>Ⅱ</button>
           <button className="icon-button" title="Fullscreen" onClick={toggleFullscreen}>⛶</button>
         </div>
       </header>
@@ -273,7 +365,7 @@ export default function App() {
           <div className="telemetry-cell"><span>HDG</span><strong>{Math.round(telemetry.heading).toString().padStart(3, "0")}</strong><small>°</small></div>
           <div className="telemetry-cell"><span>V/S</span><strong className={telemetry.verticalSpeedFpm >= 0 ? "positive" : "negative"}>{Math.round(telemetry.verticalSpeedFpm).toLocaleString()}</strong><small>FPM</small></div>
         </div>
-        <div className="callsign-readout"><span>FLIGHT</span><strong>{callsign.trim() || "AIRTRANSIT 01"}</strong><span className="aircraft-type">{aircraft.name.toUpperCase()}</span></div>
+        <div className="callsign-readout"><span>FLIGHT</span><strong>{callsign.trim() || "AIRTRANSIT 01"}</strong><span className="aircraft-type">{selectedAircraft.name.toUpperCase()}</span></div>
       </div>
 
       <div className="left-lower-stack">
@@ -321,8 +413,48 @@ export default function App() {
 
       <div className="sim-footer">
         <span><i className="status-dot" /> SIMULATION RUNNING</span>
-        <span>{airport.icao} <b>·</b> {aircraft.id.toUpperCase()} <b>·</b> {callsign.toUpperCase()}</span>
+        <span>{airport.icao} <b>·</b> {selectedAircraft.id.toUpperCase()} <b>·</b> {callsign.toUpperCase()}</span>
       </div>
+      {paused && (
+        <div className="pause-overlay">
+          <section className="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+            <div className="pause-kicker">FLIGHT SIMULATOR · {selectedAircraft.id.toUpperCase()}</div>
+            <h2 id="pause-title">{showSettings ? "Settings" : "Simulation paused"}</h2>
+            {showSettings ? (
+              <div className="pause-settings">
+                <label className="setting-row">
+                  <span><strong>Camera sensitivity</strong><small>Adjust aircraft orbit speed</small></span>
+                  <input
+                    type="range"
+                    min="0.4"
+                    max="2"
+                    step="0.1"
+                    value={cameraSensitivity}
+                    onChange={(event) => updateCameraSensitivity(Number(event.target.value))}
+                  />
+                  <b>{cameraSensitivity.toFixed(1)}×</b>
+                </label>
+                <label className="setting-row shadow-setting">
+                  <span><strong>Aircraft and scenery shadows</strong><small>Disable to improve performance</small></span>
+                  <input
+                    type="checkbox"
+                    checked={shadowsEnabled}
+                    onChange={(event) => updateShadowsEnabled(event.target.checked)}
+                  />
+                </label>
+                <button className="pause-action" onClick={() => setShowSettings(false)}>Back</button>
+              </div>
+            ) : (
+              <div className="pause-actions">
+                <button className="pause-action primary" onClick={togglePause}>Resume flight <span>↗</span></button>
+                <button className="pause-action" onClick={() => setShowSettings(true)}>Settings <span>⚙</span></button>
+                <button className="pause-action" onClick={returnToAircraftSelection}>Return to aircraft selection <span>←</span></button>
+                <p>Press Escape to resume</p>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
       {errorMessage && <div className="error-toast">{errorMessage}</div>}
     </main>
   );

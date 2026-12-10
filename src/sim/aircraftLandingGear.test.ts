@@ -8,6 +8,9 @@ test("A320 landing gear retracts into the aircraft", () => {
   landingGear.setExtension(1);
   landingGear.group.updateMatrixWorld(true);
   const extendedBounds = new THREE.Box3().setFromObject(landingGear.group);
+  const extendedNoseGear = landingGear.group.getObjectByName("A320neo nose gear");
+  assert.ok(extendedNoseGear);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(extendedNoseGear).min.y + 3.59) < 0.02);
   let wheelCount = 0;
   const doors: THREE.Object3D[] = [];
   landingGear.group.traverse((object) => {

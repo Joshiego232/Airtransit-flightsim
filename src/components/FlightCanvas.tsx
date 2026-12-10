@@ -1,16 +1,26 @@
 import { useEffect, useRef } from "react";
 import { FlightSimulator } from "../sim/FlightSimulator";
-import type { StartMode, Telemetry } from "../shared/types";
+import type { AircraftId, StartMode, Telemetry } from "../shared/types";
 
 interface FlightCanvasProps {
   startMode: StartMode;
+  aircraftId: AircraftId;
   onTelemetry: (telemetry: Telemetry) => void;
   onFlightEvent: (event: "takeoff" | "landing", telemetry: Telemetry) => void;
   onReady: (simulator: FlightSimulator | null) => void;
+  onPauseChange: (paused: boolean) => void;
   onError: (message: string) => void;
 }
 
-export function FlightCanvas({ startMode, onTelemetry, onFlightEvent, onReady, onError }: FlightCanvasProps) {
+export function FlightCanvas({
+  startMode,
+  aircraftId,
+  onTelemetry,
+  onFlightEvent,
+  onReady,
+  onPauseChange,
+  onError
+}: FlightCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -18,7 +28,9 @@ export function FlightCanvas({ startMode, onTelemetry, onFlightEvent, onReady, o
     if (!canvas) return;
     let simulator: FlightSimulator | null = null;
     try {
-      simulator = new FlightSimulator(canvas, startMode, onTelemetry, onFlightEvent);
+      simulator = new FlightSimulator(
+        canvas, startMode, aircraftId, onTelemetry, onFlightEvent, onPauseChange
+      );
       onReady(simulator);
     } catch (error) {
       console.error("Unable to initialise the Airtransit renderer", error);
@@ -29,7 +41,7 @@ export function FlightCanvas({ startMode, onTelemetry, onFlightEvent, onReady, o
       onReady(null);
       simulator?.dispose();
     };
-  }, [startMode, onTelemetry, onFlightEvent, onReady, onError]);
+  }, [startMode, aircraftId, onTelemetry, onFlightEvent, onReady, onPauseChange, onError]);
 
   return (
     <>

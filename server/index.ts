@@ -22,12 +22,32 @@ const airport = {
 };
 
 const aircraft = {
+<<<<<<< HEAD
   id: "a320",
   name: "Airbus A320-200 (Sharklets) · CFM56-5B",
   model: "Single-aisle twin-engine airliner",
   cruiseSpeedKt: 447,
   maxTakeoffMassKg: 78000
 };
+=======
+  a320: {
+    id: "a320",
+    name: "Airbus A320neo",
+    model: "Single-aisle twin-engine airliner",
+    cruiseSpeedKt: 447,
+    maxTakeoffMassKg: 78000
+  },
+  b777: {
+    id: "b777",
+    name: "Boeing 777",
+    model: "Long-haul wide-body twinjet",
+    cruiseSpeedKt: 490,
+    maxTakeoffMassKg: 351500
+  }
+} as const;
+const isAircraftId = (value: unknown): value is keyof typeof aircraft =>
+  typeof value === "string" && Object.hasOwn(aircraft, value);
+>>>>>>> eb49de4 (newly added boeing777 model and textures, updated FlightSimulator.ts to handle model loading errors, modified server/index.ts to validate aircraft ID, and updated App.tsx to display aircraft options with icons.)
 
 interface SessionRecord {
   callsign: string;
@@ -92,7 +112,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
 });
 
 app.get("/api/config", (_req: Request, res: Response) => {
-  res.json({ airport, aircraft, version: "0.1.0" });
+  res.json({ airport, aircraft: aircraft.a320, aircraftOptions: Object.values(aircraft), version: "0.1.0" });
 });
 
 app.get("/api/session", (_req: Request, res: Response) => {
@@ -126,12 +146,16 @@ app.post("/api/flights", (req: Request, res: Response) => {
     return;
   }
   const session = readSession();
+  const requestedAircraft: unknown = req.body?.aircraft;
+  const aircraftId = isAircraftId(requestedAircraft)
+    ? requestedAircraft
+    : aircraft.a320.id;
   const entry: FlightRecord = {
     id: randomUUID(),
     event,
     callsign: session.callsign,
     airport: airport.icao,
-    aircraft: aircraft.id,
+    aircraft: aircraft[aircraftId].id,
     speedKt: Math.max(0, Number(req.body?.speedKt) || 0),
     altitudeFt: Math.max(0, Number(req.body?.altitudeFt) || 0),
     createdAt: new Date().toISOString()

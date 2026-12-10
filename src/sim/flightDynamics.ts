@@ -1,3 +1,5 @@
+import type { AircraftId } from "../shared/types";
+
 export interface AerodynamicState {
   speed: number;
   pitch: number;
@@ -6,6 +8,7 @@ export interface AerodynamicState {
   gearExtension: number;
   flapSetting?: number;
   spoilers?: number;
+  aircraftId?: AircraftId;
 }
 
 export interface AerodynamicForces {
@@ -17,14 +20,16 @@ export interface AerodynamicForces {
 }
 
 const AIR_DENSITY_AT_SEA_LEVEL = 1.225;
-const WING_AREA = 122.6;
-const AIRCRAFT_MASS = 64_000;
 const ZERO_LIFT_DRAG = 0.024;
 const INDUCED_DRAG_FACTOR = 0.045;
 const LIFT_CURVE_SLOPE = 5.2;
 const MAX_LIFT_COEFFICIENT = 1.55;
 const STALL_ANGLE = 0.24;
 const GRAVITY = 9.81;
+const AIRCRAFT_PERFORMANCE: Record<AircraftId, { massKg: number; wingAreaM2: number }> = {
+  a320: { massKg: 64_000, wingAreaM2: 122.6 },
+  b777: { massKg: 250_000, wingAreaM2: 436.8 }
+};
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -37,6 +42,7 @@ export function calculateAerodynamicForces(state: AerodynamicState): Aerodynamic
   const angleOfAttack = state.pitch - flightPathAngle;
   const density = AIR_DENSITY_AT_SEA_LEVEL * Math.exp(-Math.max(0, state.altitude) / 8500);
   const dynamicPressure = 0.5 * density * state.speed * state.speed;
+  const aircraft = AIRCRAFT_PERFORMANCE[state.aircraftId ?? "a320"];
   const flaps = clamp(state.flapSetting ?? 0, 0, 1);
   const spoilers = clamp(state.spoilers ?? 0, 0, 1);
   const maximumLiftCoefficient = MAX_LIFT_COEFFICIENT + flaps * 0.75;
@@ -65,17 +71,23 @@ export function calculateAerodynamicForces(state: AerodynamicState): Aerodynamic
   return {
     angleOfAttack,
     flightPathAngle,
-    liftAcceleration: dynamicPressure * WING_AREA * liftCoefficient / AIRCRAFT_MASS,
-    dragAcceleration: dynamicPressure * WING_AREA * dragCoefficient / AIRCRAFT_MASS,
+    liftAcceleration: dynamicPressure * aircraft.wingAreaM2 * liftCoefficient / aircraft.massKg,
+    dragAcceleration: dynamicPressure * aircraft.wingAreaM2 * dragCoefficient / aircraft.massKg,
     stall
   };
 }
 
-export function calculateStallSpeed(altitude: number, flapSetting = 0): number {
+export function calculateStallSpeed(
+  altitude: number,
+  flapSetting = 0,
+  aircraftId: AircraftId = "a320"
+): number {
   const density = AIR_DENSITY_AT_SEA_LEVEL * Math.exp(-Math.max(0, altitude) / 8500);
   const maximumLiftCoefficient = MAX_LIFT_COEFFICIENT + clamp(flapSetting, 0, 1) * 0.75;
+  const aircraft = AIRCRAFT_PERFORMANCE[aircraftId];
   return Math.sqrt(
-    (2 * AIRCRAFT_MASS * GRAVITY) / (density * WING_AREA * maximumLiftCoefficient)
+    (2 * aircraft.massKg * GRAVITY)
+      / (density * aircraft.wingAreaM2 * maximumLiftCoefficient)
   );
 }
 

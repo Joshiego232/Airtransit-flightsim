@@ -5,7 +5,11 @@ Airtransit is a browser-based, full-stack flight-simulation project. The first m
 ## First playable slice
 
 - **Airport:** Norman Manley International Airport (MKJP), Kingston, Jamaica. The environment is a custom, locally generated interpretation for the simulator rather than a survey-accurate airport reconstruction.
+<<<<<<< HEAD
 - **Flyable aircraft:** one dimensioned Airbus A320-200 with Sharklets and CFM56-style engines. A few stationary aircraft provide apron activity; they are not separately flyable.
+=======
+- **Flyable aircraft:** an Airbus A320neo and Boeing 777, selectable before flight. A few stationary aircraft provide apron activity; they are not separately flyable.
+>>>>>>> eb49de4 (newly added boeing777 model and textures, updated FlightSimulator.ts to handle model loading errors, modified server/index.ts to validate aircraft ID, and updated App.tsx to display aircraft options with icons.)
 - **Start positions:** gate stand or runway 12.
 - **Airport detail:** runway and threshold paint, runway edge lights, taxiway centerlines and blue edge lights, five terminal stands with passenger bridges, a visible check-in and waiting concourse, curbside drop-off, a signed airport entrance, two surface car parks, a multilevel garage, a maintenance apron and hangars, a control tower, service buildings, support vehicles and static aircraft.
 - **Gate operation:** the passenger boarding bridge starts retracted. It moves only after a user request while the aircraft is parked at the designated stand. It does not automatically chase or attach to a moving aircraft.
@@ -13,9 +17,9 @@ Airtransit is a browser-based, full-stack flight-simulation project. The first m
 - **Lighting:** directional sunlight, hemisphere fill, a restrained ambient contribution, tone mapping, soft shadow maps and distance fog.
 - **Full-stack services:** an Express API provides airport/aircraft configuration, a persisted pilot session and a local flight-event log. Data is stored under .data/ and is intentionally ignored by Git.
 
-The airport and most environmental objects are generated from code. The flyable aircraft uses an A320neo model with a separate animated landing-gear assembly: a twin-wheel nose gear and a two-wheel bogie on each main leg. The procedural A320 remains as a fallback while the asset loads or if it fails to load.
+The airport and most environmental objects are generated from code. The A320neo uses a separate animated landing-gear assembly: a twin-wheel nose gear and a two-wheel bogie on each main leg. The Boeing 777 model has custom animated 14-wheel gear with aft-raked main legs and staged bay doors. The procedural A320 remains as a fallback while its model loads or if it fails to load.
 
-The aircraft model is based on "A320neo" (https://sketchfab.com/3d-models/a320neo-b14863d4091e41e6abe25832a0af3b00) by pranav27 (https://sketchfab.com/pranav27), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). The source model has no embedded animation; the simulator moves and rotates the airframe and animates a custom retractable gear assembly. See [license.txt](./license.txt) for the full attribution.
+The A320 model is based on "A320neo" (https://sketchfab.com/3d-models/a320neo-b14863d4091e41e6abe25832a0af3b00) by pranav27 (https://sketchfab.com/pranav27), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). The Boeing model is based on "Boeing777" (https://sketchfab.com/3d-models/boeing777-67725bbdf3f148a69e16e9d8aecbc71b) by manilov.ap (https://sketchfab.com/manilov.ap), also licensed under CC-BY-4.0. The source models have no embedded gear animation; the simulator animates its custom retractable gear assemblies. See [license.txt](./license.txt) and [the Boeing model attribution](./public/boeing777/license.txt) for the full credits.
 
 ## Run locally
 
@@ -59,6 +63,7 @@ The build creates the client in dist/. The Express server serves that build and 
 | Space | Apply wheel brakes while held |
 | B | Apply reverse thrust while on the ground |
 | G | Retract / extend landing gear (cannot retract on the ground) |
+| Escape | Pause / resume; pause menu includes settings and return to aircraft selection |
 | C | Toggle chase / cinematic camera |
 | Left-drag on the scene | Orbit the camera around the aircraft |
 | Mouse wheel | Zoom camera |
@@ -66,7 +71,7 @@ The build creates the client in dist/. The Express server serves that build and 
 | Parking brake button | Toggle wheel brakes |
 | Request jet bridge | Deploy/retract the bridge when stationary at stand 01 |
 
-To depart from the gate, release the parking brake if set, select takeoff flaps with **F**, increase throttle, and steer away from the terminal. A runway start begins with takeoff flaps selected. Build speed along runway 12 and use **S** to raise the nose near takeoff speed. In flight, **F** cycles flap settings; use the higher settings for approach and landing, then reduce them after touchdown. The flight model uses airspeed- and density-dependent lift and drag, angle of attack, flap/gear/spoiler effects, a stall response, bank-coordinated turns, ground rolling and load-limited braking with runway/pavement/grass friction, reverse thrust, and damped control response. Touchdown sink rate drives a brief landing-gear compression effect. This is still a simplified desktop simulation: it does not model wind, detailed engine spool/transients, runway condition/weather variation, aircraft damage, or certified A320 performance, and should not be used for real-world training or flight planning.
+To depart from the gate, release the parking brake if set, select takeoff flaps with **F**, increase throttle, and steer away from the terminal. A runway start begins with takeoff flaps selected. Build speed along runway 12 and use **S** to raise the nose near takeoff speed. In flight, **F** cycles flap settings; use the higher settings for approach and landing, then reduce them after touchdown. The flight model uses airspeed- and density-dependent lift and drag, angle of attack, flap/gear/spoiler effects, a stall response, bank-coordinated turns, ground rolling and load-limited braking with runway/pavement/grass friction, reverse thrust, and damped control response. The A320 and 777 use different approximate mass, wing area and thrust values. Touchdown sink rate drives a brief landing-gear compression effect. This is still a simplified desktop simulation: it does not model wind, detailed engine spool/transients, runway condition/weather variation, aircraft damage, or certified Airbus/Boeing performance, and should not be used for real-world training or flight planning.
 
 ## Project layout
 
@@ -74,6 +79,7 @@ To depart from the gate, release the parking brake if set, select takeoff flaps 
 public/
   scene.gltf              A320neo aircraft visual
   scene.bin               Aircraft mesh data required by scene.gltf
+  boeing777/              Boeing 777 visual, textures and attribution
 src/
   App.tsx                 Launch screen and in-flight HUD
   components/
@@ -83,6 +89,7 @@ src/
   sim/
     aircraft.ts           Compatibility factory for static airport aircraft
     createAirbusA320.js   Procedural metre-scale A320 and animation controller
+    createBoeing777LandingGear.ts Custom animated Boeing 777 landing gear
     createAirbusA320.d.ts TypeScript contract for the JavaScript module
     flightDynamics.ts     Airspeed, angle-of-attack, lift, drag and stall model
     world.ts              Airport, terrain, trees, city and lighting scene
