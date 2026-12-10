@@ -27,6 +27,7 @@ const emptyTelemetry: Telemetry = {
   verticalSpeedFpm: 0,
   heading: 0,
   throttle: 0,
+  flapSetting: 0,
   onGround: true,
   phase: "PARKED",
   gateAvailable: false,
@@ -278,11 +279,18 @@ export default function App() {
       <div className="left-lower-stack">
         <div className="control-card">
           <div className="panel-title">FLIGHT CONTROLS <span>KEYBOARD</span></div>
-          <div className="key-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Pitch & bank</span></div>
+          <div className="key-row"><kbd>W</kbd><span>Pitch down</span></div>
+          <div className="key-row"><kbd>S</kbd><span>Pitch up</span></div>
+          <div className="key-row"><kbd>A</kbd><kbd>D</kbd><span>Bank left / right</span></div>
           <div className="key-row"><kbd>Q</kbd><kbd>E</kbd><span>Rudder / turn</span></div>
           <div className="key-row"><kbd>SHIFT</kbd><kbd>CTRL</kbd><span>Throttle up / down</span></div>
+          <div className="key-row"><kbd>F</kbd><span>Flaps {Math.round(telemetry.flapSetting * 3)} · cycle setting</span></div>
           <div className="key-row"><kbd>SPACE</kbd><span>Wheel brakes</span></div>
-          <div className="key-row"><kbd>C</kbd><span>Camera · scroll to zoom</span></div>
+          <div className="key-row"><kbd>B</kbd><span>Reverse thrust on ground</span></div>
+          <div className="key-row"><kbd>G</kbd><span>Landing gear up / down</span></div>
+          <div className="key-row"><kbd>DRAG</kbd><span>Orbit camera</span></div>
+          <div className="key-row"><kbd>SCROLL</kbd><span>Zoom camera</span></div>
+          <div className="key-row"><kbd>C</kbd><span>Toggle camera view</span></div>
         </div>
         <div className="flight-count"><span className="flight-count-icon">↗</span><div><small>COMPLETED FLIGHTS</small><strong>{flightsLogged.toString().padStart(2, "0")}</strong></div></div>
       </div>

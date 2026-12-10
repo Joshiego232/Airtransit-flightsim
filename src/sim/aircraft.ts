@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import * as THREE from "three";
 
 const AIRCRAFT_DIMENSIONS = {
@@ -580,6 +581,13 @@ export function createAircraftModel(liveryColor: THREE.ColorRepresentation = 0x2
   });
 
   return aircraft;
+=======
+import type * as THREE from "three";
+import { createAirbusA320 } from "./createAirbusA320.js";
+
+export function createAircraftModel(liveryColor: THREE.ColorRepresentation = 0x256a78): THREE.Group {
+  return createAirbusA320(liveryColor, { lights: false }).aircraft;
+>>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
 }
 
 export { AIRCRAFT_DIMENSIONS };

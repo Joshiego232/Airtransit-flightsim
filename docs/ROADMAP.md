@@ -5,7 +5,7 @@
 - One airport: Norman Manley International (MKJP), Kingston.
 - One flyable A320-style aircraft.
 - Gate stand and runway start positions.
-- Procedural ground, grass, trees, terminal, control tower, city edge, roads and apron props.
+- Procedural ground, grass, trees, a glazed terminal concourse with check-in and waiting areas, five marked stands with passenger bridges, airport entrance and curbside roads, surface and multilevel car parking, maintenance apron and hangars, control tower, city edge and ramp props.
 - Manual passenger-bridge deployment/retraction while parked.
 - Basic flight controls, chase/cinematic camera, HUD and persistent flight-event API.
 - Baseline build verification.

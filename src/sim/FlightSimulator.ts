@@ -1,9 +1,29 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { FlightLogEntry, StartMode, Telemetry } from "../shared/types";
-import { createAircraftModel } from "./aircraft";
+import {
+  createAirbusA320,
+  createAirbusA320LandingGear,
+  type AirbusA320Controller,
+  type AirbusA320LandingGear
+} from "./createAirbusA320.js";
+import {
+  calculateAerodynamicForces,
+  calculateGroundAcceleration,
+  calculateStallSpeed,
+  getPitchInput
+} from "./flightDynamics";
 import { addAirportParkedAircraft, createAirportWorld, type AirportWorld } from "./world";
 
+<<<<<<< HEAD
 const GROUND_CLEARANCE = 3.76;
+=======
+const GROUND_CLEARANCE = 3.59;
+const AIRCRAFT_MODEL_SPAN = 37;
+const MAX_THRUST_NEWTONS = 240_000;
+const AIRCRAFT_MASS_KG = 64_000;
+const MAX_AIRSPEED = 185;
+>>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
 const METRES_PER_SECOND_TO_KNOTS = 1.943844;
 const METRES_TO_FEET = 3.28084;
 
@@ -15,6 +35,9 @@ export class FlightSimulator {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly world: AirportWorld;
   private readonly aircraft: THREE.Group;
+  private readonly fallbackAircraft: THREE.Group;
+  private readonly aircraftController: AirbusA320Controller;
+  private landingGearVisual: AirbusA320LandingGear | null = null;
   private readonly canvas: HTMLCanvasElement;
   private readonly startMode: StartMode;
   private readonly onTelemetry: (telemetry: Telemetry) => void;
@@ -27,13 +50,18 @@ export class FlightSimulator {
   private speed = 0;
   private throttle = 0;
   private pitch = 0;
+  private pitchRate = 0;
+  private flapSetting = 0;
+  private landingImpact = 0;
   private roll = 0;
+  private rollRate = 0;
   private yaw = 0;
   private verticalSpeed = 0;
   private onGround = true;
   private bridgeDeployed = false;
   private cameraMode: "chase" | "cinematic" = "chase";
   private gearDown = true;
+  private gearExtension = 1;
   private braking = false;
   private disposed = false;
   private readonly position = new THREE.Vector3();
@@ -41,6 +69,12 @@ export class FlightSimulator {
   private readonly cameraTarget = new THREE.Vector3();
   private readonly cameraDesired = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
+  private cameraOrbitYaw = 0;
+  private cameraOrbitPitch = 0;
+  private cameraDistance = 36;
+  private activePointerId: number | null = null;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -52,6 +86,7 @@ export class FlightSimulator {
     this.startMode = startMode;
     this.onTelemetry = onTelemetry;
     this.onFlightEvent = onFlightEvent;
+    this.flapSetting = startMode === "runway" ? 0.35 : 0;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -80,14 +115,21 @@ export class FlightSimulator {
     this.addLighting();
     this.world = createAirportWorld(this.scene);
     addAirportParkedAircraft(this.scene);
-    this.aircraft = createAircraftModel(0x1f7582);
+    const aircraftModel = createAirbusA320(0x1f7582);
+    this.aircraft = new THREE.Group();
+    this.aircraft.name = "A320neo";
+    this.fallbackAircraft = aircraftModel.aircraft;
+    this.aircraft.add(this.fallbackAircraft);
+    this.aircraftController = aircraftModel.controller;
     this.scene.add(this.aircraft);
+    this.loadAircraftModel();
 
     if (startMode === "gate") {
       this.position.set(190, GROUND_CLEARANCE, 0);
     } else {
       this.position.set(0, GROUND_CLEARANCE, 565);
     }
+    this.position.y = this.world.getGroundHeight(this.position.x, this.position.z) + GROUND_CLEARANCE;
     this.aircraft.position.copy(this.position);
     this.previousTime = performance.now();
 
@@ -96,6 +138,12 @@ export class FlightSimulator {
     window.addEventListener("keyup", this.handleKeyUp);
     window.addEventListener("blur", this.handleBlur);
     this.canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.canvas.addEventListener("pointerdown", this.handlePointerDown);
+    this.canvas.addEventListener("pointermove", this.handlePointerMove);
+    this.canvas.addEventListener("pointerup", this.handlePointerUp);
+    this.canvas.addEventListener("pointercancel", this.handlePointerUp);
+    this.canvas.addEventListener("lostpointercapture", this.handlePointerUp);
+    this.canvas.style.cursor = "grab";
     this.handleResize();
     this.updateCamera(1);
     this.animationFrame = requestAnimationFrame(this.animate);
@@ -142,14 +190,19 @@ export class FlightSimulator {
     const code = event.code;
     if ([
       "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE",
-      "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight",
+      "KeyB", "KeyF", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight",
       "Space", "KeyC", "KeyG"
     ].includes(code)) {
       event.preventDefault();
     }
     if (!this.pressed.has(code)) {
       if (code === "KeyC") this.cameraMode = this.cameraMode === "chase" ? "cinematic" : "chase";
-      if (code === "KeyG") this.gearDown = !this.gearDown;
+      if (code === "KeyG" && (!this.onGround || !this.gearDown)) this.gearDown = !this.gearDown;
+      if (code === "KeyF") {
+        const flapStages = [0, 0.35, 0.7, 1];
+        const currentStage = flapStages.findIndex((stage) => stage === this.flapSetting);
+        this.flapSetting = flapStages[(currentStage + 1) % flapStages.length];
+      }
     }
     this.pressed.add(code);
   };
@@ -167,6 +220,35 @@ export class FlightSimulator {
     const zoom = event.deltaY > 0 ? 1.07 : 0.93;
     this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * zoom, 38, 78);
     this.camera.updateProjectionMatrix();
+  };
+
+  private handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    this.activePointerId = event.pointerId;
+    this.lastPointerX = event.clientX;
+    this.lastPointerY = event.clientY;
+    this.canvas.setPointerCapture(event.pointerId);
+    this.canvas.style.cursor = "grabbing";
+  };
+
+  private handlePointerMove = (event: PointerEvent) => {
+    if (event.pointerId !== this.activePointerId) return;
+    event.preventDefault();
+    this.cameraOrbitYaw -= (event.clientX - this.lastPointerX) * 0.006;
+    this.cameraOrbitPitch = THREE.MathUtils.clamp(
+      this.cameraOrbitPitch + (event.clientY - this.lastPointerY) * 0.005,
+      -0.5,
+      0.9
+    );
+    this.lastPointerX = event.clientX;
+    this.lastPointerY = event.clientY;
+  };
+
+  private handlePointerUp = (event: PointerEvent) => {
+    if (event.pointerId !== this.activePointerId) return;
+    this.activePointerId = null;
+    this.canvas.style.cursor = "grab";
   };
 
   snapshot(): Telemetry {
@@ -207,32 +289,90 @@ export class FlightSimulator {
     if (throttleUp) this.throttle = Math.min(1, this.throttle + dt * 0.19);
     if (throttleDown) this.throttle = Math.max(0, this.throttle - dt * 0.19);
 
-    const pitchInput = (this.pressed.has("KeyW") ? 1 : 0) - (this.pressed.has("KeyS") ? 1 : 0);
+    const pitchInput = getPitchInput(this.pressed.has("KeyW"), this.pressed.has("KeyS"));
     const rollInput = (this.pressed.has("KeyA") ? 1 : 0) - (this.pressed.has("KeyD") ? 1 : 0);
     const rudderInput = (this.pressed.has("KeyQ") ? 1 : 0) - (this.pressed.has("KeyE") ? 1 : 0);
 
-    this.pitch = THREE.MathUtils.clamp(this.pitch + pitchInput * dt * 0.38, -0.42, 0.38);
-    const targetRoll = this.onGround ? rollInput * 0.05 : rollInput * 0.68;
-    this.roll += (targetRoll - this.roll) * (1 - Math.exp(-dt * (this.onGround ? 3.5 : 1.9)));
+    const altitude = Math.max(
+      0,
+      this.position.y - this.world.getGroundHeight(this.position.x, this.position.z) - GROUND_CLEARANCE
+    );
+    const controlAuthority = THREE.MathUtils.clamp(this.speed / 55, 0, 1.2);
+    const pitchRateTarget = pitchInput * 0.11 * controlAuthority;
+    this.pitchRate += (pitchRateTarget - this.pitchRate) * (1 - Math.exp(-dt * 4.5));
+    this.pitchRate = THREE.MathUtils.clamp(this.pitchRate, -0.15, 0.15);
+    this.pitch = THREE.MathUtils.clamp(this.pitch + this.pitchRate * dt, -0.35, 0.42);
 
-    const drag = 0.025 * this.speed + 0.0008 * this.speed * this.speed;
-    const brakeForce = this.braking || this.pressed.has("Space") ? 13.5 : 0;
-    const acceleration = this.throttle * 12 - drag - brakeForce;
-    this.speed = Math.max(0, Math.min(145, this.speed + acceleration * dt));
+    const rollRateTarget = this.onGround ? 0 : rollInput * 0.3 * controlAuthority;
+    this.rollRate += (rollRateTarget - this.rollRate) * (1 - Math.exp(-dt * 3.5));
+    this.rollRate = THREE.MathUtils.clamp(this.rollRate, -0.38, 0.38);
+    this.roll = THREE.MathUtils.clamp(this.roll + this.rollRate * dt, -0.96, 0.96);
 
     const turnRate = this.onGround
-      ? rudderInput * Math.min(0.32, this.speed * 0.012)
-      : Math.sin(this.roll) * 0.34 * Math.min(1.4, this.speed / 65) + rudderInput * 0.18;
+      ? this.speed * Math.tan(rudderInput * 0.28) / 14
+      : (9.81 * Math.tan(this.roll)) / Math.max(this.speed, 25) + rudderInput * 0.015 * controlAuthority;
     this.yaw += turnRate * dt;
 
     const orientation = new THREE.Euler(this.pitch, this.yaw, this.roll, "YXZ");
     this.aircraft.rotation.set(orientation.x, orientation.y, orientation.z, "YXZ");
-    this.forward.set(0, 0, -1).applyEuler(orientation).normalize();
+    if (this.fallbackAircraft.visible) {
+      this.aircraftController.setAilerons(rollInput);
+      this.aircraftController.setElevators(pitchInput);
+      this.aircraftController.setRudder(rudderInput);
+    }
+    this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
 
-    const takeoffReady = this.speed > 68 && this.pitch > 0.075;
+    const braking = (this.braking || this.pressed.has("Space")) && this.onGround;
+    const reverseThrust = this.pressed.has("KeyB") && this.onGround;
+    const spoilers = this.onGround && (braking || reverseThrust) ? 1 : 0;
+    const forces = calculateAerodynamicForces({
+      speed: this.speed,
+      pitch: this.pitch,
+      verticalSpeed: this.verticalSpeed,
+      altitude,
+      gearExtension: this.gearExtension,
+      flapSetting: this.flapSetting,
+      spoilers
+    });
+    const availableThrustAcceleration = (this.throttle * MAX_THRUST_NEWTONS) / AIRCRAFT_MASS_KG;
+    const thrustAcceleration = reverseThrust
+      ? -availableThrustAcceleration * 0.35
+      : availableThrustAcceleration;
+    const longitudinalAcceleration = this.onGround
+      ? calculateGroundAcceleration(
+        thrustAcceleration,
+        forces.dragAcceleration,
+        forces.liftAcceleration * Math.cos(this.roll),
+        braking ? 1 : 0,
+        this.world.getGroundSurface(this.position.x, this.position.z)
+      )
+      : thrustAcceleration
+        - forces.dragAcceleration
+        - 9.81 * Math.sin(forces.flightPathAngle);
+    this.speed = THREE.MathUtils.clamp(
+      this.speed + longitudinalAcceleration * dt,
+      0,
+      MAX_AIRSPEED
+    );
+
+    const updatedForces = calculateAerodynamicForces({
+      speed: this.speed,
+      pitch: this.pitch,
+      verticalSpeed: this.verticalSpeed,
+      altitude,
+      gearExtension: this.gearExtension,
+      flapSetting: this.flapSetting,
+      spoilers
+    });
+    const verticalAcceleration = updatedForces.liftAcceleration * Math.cos(this.roll)
+      - 9.81
+      - this.verticalSpeed * 0.25;
+    const takeoffReady = this.speed > calculateStallSpeed(altitude, this.flapSetting) * 1.03
+      && updatedForces.angleOfAttack > 0.06
+      && updatedForces.liftAcceleration * Math.cos(this.roll) >= 9.81;
     if (this.onGround && takeoffReady) {
       this.onGround = false;
-      this.verticalSpeed = 1.4;
+      this.verticalSpeed = Math.max(this.verticalSpeed, 0.15);
       this.onFlightEvent("takeoff", this.getTelemetry());
     }
 
@@ -240,28 +380,64 @@ export class FlightSimulator {
       this.verticalSpeed = 0;
       this.position.y = this.world.getGroundHeight(this.position.x, this.position.z) + GROUND_CLEARANCE;
     } else {
-      const liftRatio = THREE.MathUtils.clamp((this.speed - 38) / 37, 0, 1.25);
-      const lift = liftRatio * Math.cos(this.roll);
-      const verticalAcceleration = (lift - 1) * 9.81 + Math.sin(this.pitch) * 24 * liftRatio - this.verticalSpeed * 0.055;
       this.verticalSpeed += verticalAcceleration * dt;
       this.position.y += this.verticalSpeed * dt;
     }
 
-    this.position.x += this.forward.x * this.speed * dt;
-    this.position.z += this.forward.z * this.speed * dt;
+    const horizontalSpeed = this.speed * Math.cos(updatedForces.flightPathAngle);
+    this.position.x += this.forward.x * horizontalSpeed * dt;
+    this.position.z += this.forward.z * horizontalSpeed * dt;
 
     const ground = this.world.getGroundHeight(this.position.x, this.position.z) + GROUND_CLEARANCE;
+    this.landingImpact *= Math.exp(-dt * 1.8);
     if (!this.onGround && this.position.y <= ground) {
       this.position.y = ground;
       this.onGround = true;
+      this.landingImpact = THREE.MathUtils.clamp(-this.verticalSpeed / 6, 0, 1);
       this.verticalSpeed = 0;
       this.pitch = Math.min(this.pitch, 0.04);
+      this.pitchRate = 0;
       this.roll = 0;
+      this.rollRate = 0;
       this.onFlightEvent("landing", this.getTelemetry());
     }
 
     this.aircraft.position.copy(this.position);
+<<<<<<< HEAD
     this.world.update(dt, this.bridgeDeployed, this.position.x, this.position.z);
+=======
+    const gearTarget = this.gearDown ? 1 : 0;
+    this.gearExtension = THREE.MathUtils.clamp(
+      this.gearExtension + Math.sign(gearTarget - this.gearExtension) * dt * 0.65,
+      0,
+      1
+    );
+    if (this.fallbackAircraft.visible) {
+      this.aircraftController.setGearExtension(this.gearExtension);
+      this.aircraftController.setSteering(this.onGround ? rudderInput * 0.32 : 0);
+      this.aircraftController.setFlaps(this.flapSetting);
+      this.aircraftController.setSpoilers(spoilers);
+      this.aircraftController.setGearCompression(
+        this.onGround ? 0.06 + this.landingImpact * 0.3 : 0,
+        this.onGround ? 0.08 + this.landingImpact * 0.48 : 0,
+        this.onGround ? 0.08 + this.landingImpact * 0.48 : 0
+      );
+      this.aircraftController.spinWheels((this.speed * dt) / 0.55);
+      this.aircraftController.updateEngines(this.throttle * 100, dt);
+      this.aircraftController.setThrustReversers(reverseThrust ? 1 : 0);
+      this.aircraftController.updateLights(this.clock.getElapsedTime(), {
+        nav: true,
+        strobe: true,
+        beacon: true,
+        landing: !this.onGround,
+        taxi: this.onGround && this.speed < 25,
+        logo: true
+      });
+    }
+    this.landingGearVisual?.setExtension(this.gearExtension);
+    this.landingGearVisual?.spinWheels(this.onGround ? (this.speed * dt) / 0.55 : 0);
+    this.world.update(dt, this.bridgeDeployed);
+>>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
     this.updateCamera(dt);
 
     this.telemetryElapsed += dt;
@@ -271,8 +447,73 @@ export class FlightSimulator {
     }
   }
 
+  private loadAircraftModel() {
+    new GLTFLoader().load(
+      "/scene.gltf",
+      (gltf) => {
+        if (this.disposed) {
+          gltf.scene.traverse((object) => {
+            if (object instanceof THREE.Mesh) {
+              object.geometry.dispose();
+              const materials = Array.isArray(object.material) ? object.material : [object.material];
+              materials.forEach((material) => material.dispose());
+            }
+          });
+          return;
+        }
+
+        const model = gltf.scene;
+        // The source model points nose-first along +Z; the simulator uses -Z.
+        model.rotation.y = Math.PI;
+        const bounds = new THREE.Box3().setFromObject(model);
+        if (bounds.isEmpty()) {
+          console.error("The loaded A320neo model has no renderable geometry.");
+          return;
+        }
+
+        const horizontalSpan = Math.max(
+          bounds.max.x - bounds.min.x,
+          bounds.max.z - bounds.min.z
+        );
+        if (horizontalSpan <= 0) {
+          console.error("The loaded A320neo model has invalid dimensions.");
+          return;
+        }
+
+        model.scale.setScalar(AIRCRAFT_MODEL_SPAN / horizontalSpan);
+        model.updateMatrixWorld(true);
+        bounds.setFromObject(model);
+        model.position.set(
+          -(bounds.min.x + bounds.max.x) / 2,
+          -1.65 - bounds.min.y,
+          -(bounds.min.z + bounds.max.z) / 2
+        );
+        model.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+
+        this.aircraft.add(model);
+        const landingGear = createAirbusA320LandingGear();
+        landingGear.setExtension(this.gearExtension);
+        this.landingGearVisual = landingGear;
+        this.aircraft.add(landingGear.group);
+        this.fallbackAircraft.visible = false;
+      },
+      undefined,
+      (error) => {
+        if (!this.disposed) {
+          console.error("Unable to load scene.gltf; keeping the procedural A320 visible.", error);
+        }
+      }
+    );
+  }
+
   private updateCamera(delta: number) {
     const up = new THREE.Vector3(0, 1, 0);
+<<<<<<< HEAD
     const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, this.yaw);
     const backward = this.forward.clone().multiplyScalar(-1);
     // At the airport, look out over the landscape instead of aiming down into the runway.
@@ -293,13 +534,33 @@ export class FlightSimulator {
     this.lookTarget.copy(this.position)
       .addScaledVector(this.forward, groundSceneryView ? 480 : 17)
       .add(new THREE.Vector3(0, groundSceneryView ? 20 : 3.2, 0));
+=======
+    const cinematic = this.cameraMode === "cinematic";
+    const orbitYaw = this.yaw + this.cameraOrbitYaw + (cinematic ? 0.42 : 0);
+    const elevation = THREE.MathUtils.clamp(
+      (cinematic ? 0.38 : 0.34) + this.cameraOrbitPitch,
+      -0.2,
+      1.25
+    );
+    const distance = this.cameraDistance * (cinematic ? 1.44 : 1);
+    const horizontalDistance = distance * Math.cos(elevation);
+    this.cameraDesired.set(
+      this.position.x + Math.sin(orbitYaw) * horizontalDistance,
+      this.position.y + distance * Math.sin(elevation),
+      this.position.z + Math.cos(orbitYaw) * horizontalDistance
+    );
+    this.cameraTarget.lerp(this.cameraDesired, 1 - Math.exp(-delta * 2.8));
+    this.camera.position.copy(this.cameraTarget);
+    this.lookTarget.copy(this.position).add(up.multiplyScalar(1.5));
+>>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
     this.camera.lookAt(this.lookTarget);
   }
 
   private getTelemetry(): Telemetry {
     const groundY = this.world.getGroundHeight(this.position.x, this.position.z);
     const altitudeAgl = Math.max(0, this.position.y - groundY - GROUND_CLEARANCE);
-    const speedKt = this.speed * METRES_PER_SECOND_TO_KNOTS;
+    const densityRatio = Math.exp(-altitudeAgl / 8500);
+    const speedKt = this.speed * Math.sqrt(densityRatio) * METRES_PER_SECOND_TO_KNOTS;
     const heading = (THREE.MathUtils.radToDeg(this.yaw) + 360) % 360;
     const gateAvailable = this.onGround
       && this.speed < 1.2
@@ -315,6 +576,7 @@ export class FlightSimulator {
       verticalSpeedFpm: this.verticalSpeed * METRES_TO_FEET * 60,
       heading,
       throttle: this.throttle * 100,
+      flapSetting: this.flapSetting,
       onGround: this.onGround,
       phase,
       gateAvailable,
@@ -332,6 +594,12 @@ export class FlightSimulator {
     window.removeEventListener("keyup", this.handleKeyUp);
     window.removeEventListener("blur", this.handleBlur);
     this.canvas.removeEventListener("wheel", this.handleWheel);
+    this.canvas.removeEventListener("pointerdown", this.handlePointerDown);
+    this.canvas.removeEventListener("pointermove", this.handlePointerMove);
+    this.canvas.removeEventListener("pointerup", this.handlePointerUp);
+    this.canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    this.canvas.removeEventListener("lostpointercapture", this.handlePointerUp);
+    this.canvas.style.cursor = "";
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();

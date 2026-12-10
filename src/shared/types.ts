@@ -43,6 +43,7 @@ export interface Telemetry {
   verticalSpeedFpm: number;
   heading: number;
   throttle: number;
+  flapSetting: number;
   onGround: boolean;
   phase: string;
   gateAvailable: boolean;
