@@ -15,6 +15,7 @@ import { fromUrl } from "geotiff";
 
 export interface JamaicaWorld {
   getGroundHeight: (x: number, z: number) => number;
+  update: (aircraftX: number, aircraftZ: number) => void;
 }
 
 type RasterTile = {
@@ -35,9 +36,15 @@ const LON_METRES = METRES_PER_DEGREE * Math.cos(THREE.MathUtils.degToRad(NMIA.la
 const SEA_LEVEL = -7;
 const AIRPORT_HOLE = 1400;
 const AIRPORT_BLEND = 2650;
-const GRID_X = 920;
-const GRID_Z = 380;
-const RASTER_SIZE = 360;
+// The overview mesh is deliberately coarse; nearby 8 km chunks provide the detail.
+const GRID_X = 260;
+const GRID_Z = 108;
+const RASTER_SIZE = 1024;
+const CHUNK_SIZE = 8000;
+const CHUNK_RADIUS = 2;
+const CHUNK_SURFACE_LIFT = 0.35;
+const SATELLITE_ZOOM = 12;
+const SATELLITE_RADIUS = CHUNK_SIZE * 1.75;
 const RIVER_SEGMENT_LIMIT = 26000;
 
 const COASTLINE: GeoPoint[] = [
@@ -147,6 +154,88 @@ function tilePart(value: number, latitude: boolean): string {
 }
 function tileKey(lat: number, lon: number): string {
   return String(Math.floor(lat)) + ":" + String(Math.floor(lon));
+}
+
+
+const satelliteTileCache = new Map<string, Promise<HTMLImageElement | null>>();
+
+function mercatorTileX(longitude: number, zoom: number): number {
+  return ((longitude + 180) / 360) * 2 ** zoom;
+}
+function mercatorTileY(latitude: number, zoom: number): number {
+  const clipped = THREE.MathUtils.clamp(latitude, -85.05112878, 85.05112878);
+  const radians = THREE.MathUtils.degToRad(clipped);
+  return ((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2) * 2 ** zoom;
+}
+function mercatorTileLatitude(tileY: number, zoom: number): number {
+  const n = Math.PI - (2 * Math.PI * tileY) / 2 ** zoom;
+  return THREE.MathUtils.radToDeg(Math.atan(Math.sinh(n)));
+}
+function loadSatelliteTile(zoom: number, x: number, y: number): Promise<HTMLImageElement | null> {
+  const scale = 2 ** zoom;
+  const wrappedX = ((x % scale) + scale) % scale;
+  const key = zoom + "/" + y + "/" + wrappedX;
+  const cached = satelliteTileCache.get(key);
+  if (cached) return cached;
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"
+      + zoom + "/" + y + "/" + wrappedX;
+  });
+  satelliteTileCache.set(key, promise);
+  return promise;
+}
+async function makeSatelliteChunkTexture(
+  minX: number, maxX: number, minZ: number, maxZ: number, zoom: number
+): Promise<THREE.CanvasTexture | null> {
+  const west = toGeo(minX, (minZ + maxZ) * 0.5).lon;
+  const east = toGeo(maxX, (minZ + maxZ) * 0.5).lon;
+  const north = toGeo((minX + maxX) * 0.5, minZ).lat;
+  const south = toGeo((minX + maxX) * 0.5, maxZ).lat;
+  if (!(east > west) || !(north > south)) return null;
+  const xStart = Math.floor(mercatorTileX(west, zoom));
+  const xEnd = Math.floor(mercatorTileX(east - 1e-9, zoom));
+  const yStart = Math.floor(mercatorTileY(north, zoom));
+  const yEnd = Math.floor(mercatorTileY(south + 1e-9, zoom));
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.fillStyle = "#617650";
+  context.fillRect(0, 0, size, size);
+  const tasks: Array<Promise<{ image: HTMLImageElement | null; x: number; y: number }>> = [];
+  for (let y = yStart; y <= yEnd; y++) {
+    for (let x = xStart; x <= xEnd; x++) {
+      tasks.push(loadSatelliteTile(zoom, x, y).then(image => ({ image, x, y })));
+    }
+  }
+  const tiles = await Promise.all(tasks);
+  let drawn = 0;
+  for (const tile of tiles) {
+    if (!tile.image) continue;
+    const tileWest = (tile.x / 2 ** zoom) * 360 - 180;
+    const tileEast = ((tile.x + 1) / 2 ** zoom) * 360 - 180;
+    const tileNorth = mercatorTileLatitude(tile.y, zoom);
+    const tileSouth = mercatorTileLatitude(tile.y + 1, zoom);
+    const left = ((tileWest - west) / (east - west)) * size;
+    const right = ((tileEast - west) / (east - west)) * size;
+    const top = ((north - tileNorth) / (north - south)) * size;
+    const bottom = ((north - tileSouth) / (north - south)) * size;
+    context.drawImage(tile.image, left, top, right - left, bottom - top);
+    drawn++;
+  }
+  if (!drawn) return null;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 async function loadElevationTiles(): Promise<Map<string,RasterTile>> {
@@ -403,6 +492,7 @@ function addQuarryScars(scene:THREE.Scene,large:ArcFeature[],general:ArcFeature[
   scene.add(discs,rims);
 }
 
+
 export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:number,z:number)=>number):JamaicaWorld {
   const staticBounds=landPolygons.flat();
   const minX=Math.min(...staticBounds.map(p=>p.x))-5000,maxX=Math.max(...staticBounds.map(p=>p.x))+5000;
@@ -426,12 +516,15 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
     color:0x28697d,roughness:0.34,metalness:0.08
   }));
   ocean.name="Caribbean Sea around Jamaica";
-  ocean.rotation.x=-Math.PI/2;ocean.position.set(centerX,SEA_LEVEL,centerZ);
-  ocean.receiveShadow=true;scene.add(ocean);
+  ocean.rotation.x=-Math.PI/2;
+  ocean.position.set(centerX,SEA_LEVEL,centerZ);
+  ocean.receiveShadow=false;
+  scene.add(ocean);
 
+  // A low-cost full-island overview stays visible while detailed chunks stream near the aircraft.
   const count=(GRID_X+1)*(GRID_Z+1);
   const positions=new Float32Array(count*3),colors=new Float32Array(count*3),uvs=new Float32Array(count*2);
-  const indices:number[]=[],tint=new THREE.Color();
+  const tint=new THREE.Color();
   for(let row=0;row<=GRID_Z;row++){
     for(let col=0;col<=GRID_X;col++){
       const index=row*(GRID_X+1)+col;
@@ -439,53 +532,68 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
       const z=THREE.MathUtils.lerp(minZ,maxZ,row/GRID_Z);
       const geo=toGeo(x,z),land=insideIsland(x,z);
       const height=land?getGroundHeight(x,z):SEA_LEVEL;
-      positions[index*3]=x;positions[index*3+1]=height;positions[index*3+2]=z;
+      positions[index*3]=x;
+      positions[index*3+1]=height;
+      positions[index*3+2]=z;
       heightColor(height,geo.lat,tint);
-      colors[index*3]=tint.r;colors[index*3+1]=tint.g;colors[index*3+2]=tint.b;
-      uvs[index*2]=(x-minX)/3600;uvs[index*2+1]=(z-minZ)/3600;
+      colors[index*3]=tint.r;
+      colors[index*3+1]=tint.g;
+      colors[index*3+2]=tint.b;
+      uvs[index*2]=(x-minX)/3600;
+      uvs[index*2+1]=(z-minZ)/3600;
     }
   }
-  for(let row=0;row<GRID_Z;row++){
-    for(let col=0;col<GRID_X;col++){
-      const x=THREE.MathUtils.lerp(minX,maxX,(col+0.5)/GRID_X);
-      const z=THREE.MathUtils.lerp(minZ,maxZ,(row+0.5)/GRID_Z);
-      if(!insideIsland(x,z)||Math.hypot(x,z)<AIRPORT_HOLE)continue;
-      const a=row*(GRID_X+1)+col,b=a+1,c=a+GRID_X+1,d=c+1;
-      indices.push(a,c,b,b,c,d);
-    }
-  }
-
-  const terrainGeometry=new THREE.BufferGeometry();
-  terrainGeometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
-  terrainGeometry.setAttribute("color",new THREE.BufferAttribute(colors,3));
-  terrainGeometry.setAttribute("uv",new THREE.BufferAttribute(uvs,2));
-  terrainGeometry.setIndex(indices);terrainGeometry.computeVertexNormals();terrainGeometry.computeBoundingSphere();
-  const island=new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({
-    map:makeTexture(256,[54,78,45],209841),roughness:1,metalness:0,vertexColors:true,
-    side:THREE.DoubleSide
-  }));
-  island.name="Jamaica - full island terrain";
-  island.castShadow=false;
-  island.receiveShadow=true;
-  // The island spans hundreds of kilometres; bypass coarse frustum culling at this scale.
-  island.frustumCulled=false;
-  scene.add(island);
-
-  const rebuildLandIndices=()=>{
-    const next:number[]=[];
+  const buildOverviewIndices=():number[]=>{
+    const indices:number[]=[];
     for(let row=0;row<GRID_Z;row++){
       for(let col=0;col<GRID_X;col++){
         const x=THREE.MathUtils.lerp(minX,maxX,(col+0.5)/GRID_X);
         const z=THREE.MathUtils.lerp(minZ,maxZ,(row+0.5)/GRID_Z);
         if(!insideIsland(x,z)||Math.hypot(x,z)<AIRPORT_HOLE)continue;
         const a=row*(GRID_X+1)+col,b=a+1,c=a+GRID_X+1,d=c+1;
-        next.push(a,c,b,b,c,d);
+        indices.push(a,c,b,b,c,d);
       }
     }
-    terrainGeometry.setIndex(next);
+    return indices;
   };
+  const terrainGeometry=new THREE.BufferGeometry();
+  terrainGeometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  terrainGeometry.setAttribute("color",new THREE.BufferAttribute(colors,3));
+  terrainGeometry.setAttribute("uv",new THREE.BufferAttribute(uvs,2));
+  terrainGeometry.setIndex(buildOverviewIndices());
+  terrainGeometry.computeVertexNormals();
+  terrainGeometry.computeBoundingSphere();
+  const baseTexture=makeTexture(256,[54,78,45],209841);
+  const island=new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({
+    map:baseTexture,roughness:1,metalness:0,vertexColors:true,side:THREE.DoubleSide
+  }));
+  island.name="Jamaica - island overview terrain";
+  island.castShadow=false;
+  island.receiveShadow=false;
+  island.frustumCulled=false;
+  scene.add(island);
 
-  const refreshTerrain=()=>{
+  type ActiveChunk={
+    key:string;
+    minX:number;
+    maxX:number;
+    minZ:number;
+    maxZ:number;
+    segments:number;
+    revision:number;
+    mesh:THREE.Mesh;
+    material:THREE.MeshStandardMaterial;
+    satelliteTexture:THREE.CanvasTexture|null;
+    satelliteRequested:boolean;
+  };
+  const chunks=new Map<string,ActiveChunk>();
+  let terrainRevision=0;
+  let lastChunkColumn=Number.NaN;
+  let lastChunkRow=Number.NaN;
+  let lastUpdateX=0;
+  let lastUpdateZ=0;
+
+  const refreshOverview=()=>{
     const position=terrainGeometry.getAttribute("position") as THREE.BufferAttribute;
     const colorAttribute=terrainGeometry.getAttribute("color") as THREE.BufferAttribute;
     const p=position.array as Float32Array,c=colorAttribute.array as Float32Array;
@@ -493,51 +601,216 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
     for(let i=0;i<count;i++){
       const x=p[i*3],z=p[i*3+2],geo=toGeo(x,z);
       const height=insideIsland(x,z)?getGroundHeight(x,z):SEA_LEVEL;
-      p[i*3+1]=height;heightColor(height,geo.lat,color);
-      c[i*3]=color.r;c[i*3+1]=color.g;c[i*3+2]=color.b;
+      p[i*3+1]=height;
+      heightColor(height,geo.lat,color);
+      c[i*3]=color.r;
+      c[i*3+1]=color.g;
+      c[i*3+2]=color.b;
     }
-    position.needsUpdate=true;colorAttribute.needsUpdate=true;
-    terrainGeometry.computeVertexNormals();terrainGeometry.computeBoundingSphere();
+    position.needsUpdate=true;
+    colorAttribute.needsUpdate=true;
+    terrainGeometry.setIndex(buildOverviewIndices());
+    terrainGeometry.computeVertexNormals();
+    terrainGeometry.computeBoundingSphere();
   };
 
-  void (async()=>{
-    const results=await Promise.allSettled([
-      loadElevationTiles(),
-      queryLayer(RIVER_SERVICE,"*",1500),
-      queryLayer(COMMUNITY_SERVICE,"PARISH,COMM_NAME_,SUM_Popula,SUM_Dwelli",1500),
-      queryLayer(LARGE_QUARRY_SERVICE,"*",500),
-      queryLayer(QUARRY_SERVICE,"*",500),
-      queryLayer(BOUNDARY_SERVICE,"*",100)
-    ]);
-    const boundaryResult=results[5];
-    if(boundaryResult.status==="fulfilled"){
-      const boundaries=extractIslandBoundaries(boundaryResult.value);
-      if(boundaries.length){
-        landPolygons=boundaries;
-        rebuildLandIndices();
-        refreshTerrain();
-        console.info("[Airtransit] Official Jamaica boundary polygons loaded: "+boundaries.length+".");
+  const chunkTouchesLand=(x0:number,x1:number,z0:number,z1:number):boolean=>{
+    const mx=(x0+x1)*0.5,mz=(z0+z1)*0.5;
+    const samples:Array<[number,number]>=[
+      [mx,mz],[x0,z0],[x1,z0],[x0,z1],[x1,z1],[mx,z0],[mx,z1],[x0,mz],[x1,mz]
+    ];
+    if(samples.some(([x,z])=>insideIsland(x,z)&&Math.hypot(x,z)>AIRPORT_HOLE))return true;
+    return landPolygons.some(polygon=>polygon.some(point=>
+      point.x>=x0&&point.x<=x1&&point.z>=z0&&point.z<=z1
+    ));
+  };
+
+  const disposeChunk=(record:ActiveChunk)=>{
+    scene.remove(record.mesh);
+    record.mesh.geometry.dispose();
+    if(record.satelliteTexture)record.satelliteTexture.dispose();
+    record.material.dispose();
+  };
+
+  const buildChunk=(key:string,x0:number,x1:number,z0:number,z1:number,segments:number):ActiveChunk|null=>{
+    const side=segments+1;
+    const vertexCount=side*side;
+    const chunkPositions=new Float32Array(vertexCount*3);
+    const chunkColors=new Float32Array(vertexCount*3);
+    const chunkUvs=new Float32Array(vertexCount*2);
+    const color=new THREE.Color();
+    for(let row=0;row<=segments;row++){
+      for(let col=0;col<=segments;col++){
+        const index=row*side+col;
+        const x=THREE.MathUtils.lerp(x0,x1,col/segments);
+        const z=THREE.MathUtils.lerp(z0,z1,row/segments);
+        const geo=toGeo(x,z);
+        const height=getGroundHeight(x,z);
+        chunkPositions[index*3]=x;
+        chunkPositions[index*3+1]=height+CHUNK_SURFACE_LIFT;
+        chunkPositions[index*3+2]=z;
+        heightColor(height,geo.lat,color);
+        chunkColors[index*3]=color.r;
+        chunkColors[index*3+1]=color.g;
+        chunkColors[index*3+2]=color.b;
+        chunkUvs[index*2]=col/segments;
+        chunkUvs[index*2+1]=1-row/segments;
       }
     }
-    const elevation=results[0];
-    if(elevation.status==="fulfilled"&&elevation.value.size){
-      elevation.value.forEach((tile,key)=>demTiles.set(key,tile));
-      refreshTerrain();
-      console.info("[Airtransit] Jamaica DEM loaded: "+demTiles.size+" Copernicus GLO-30 tiles.");
+    const indices:number[]=[];
+    for(let row=0;row<segments;row++){
+      for(let col=0;col<segments;col++){
+        const x=THREE.MathUtils.lerp(x0,x1,(col+0.5)/segments);
+        const z=THREE.MathUtils.lerp(z0,z1,(row+0.5)/segments);
+        if(!insideIsland(x,z)||Math.hypot(x,z)<AIRPORT_HOLE)continue;
+        const a=row*side+col,b=a+1,c=a+side,d=c+1;
+        indices.push(a,c,b,b,c,d);
+      }
+    }
+    if(!indices.length)return null;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute("position",new THREE.BufferAttribute(chunkPositions,3));
+    geometry.setAttribute("color",new THREE.BufferAttribute(chunkColors,3));
+    geometry.setAttribute("uv",new THREE.BufferAttribute(chunkUvs,2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    const material=new THREE.MeshStandardMaterial({
+      map:baseTexture,roughness:1,metalness:0,vertexColors:true,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      side:THREE.DoubleSide
+    });
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.name="Jamaica streamed terrain chunk "+key;
+    mesh.castShadow=false;
+    mesh.receiveShadow=false;
+    mesh.frustumCulled=true;
+    scene.add(mesh);
+    return {
+      key,minX:x0,maxX:x1,minZ:z0,maxZ:z1,segments,revision:terrainRevision,
+      mesh,material,satelliteTexture:null,satelliteRequested:false
+    };
+  };
+
+  const requestSatelliteImagery=(record:ActiveChunk)=>{
+    if(record.satelliteRequested)return;
+    record.satelliteRequested=true;
+    void makeSatelliteChunkTexture(record.minX,record.maxX,record.minZ,record.maxZ,SATELLITE_ZOOM)
+      .then(texture=>{
+        if(!texture)return;
+        if(chunks.get(record.key)!==record){
+          texture.dispose();
+          return;
+        }
+        const colorAttribute=record.mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+        for(let i=0;i<colorAttribute.count;i++)colorAttribute.setXYZ(i,1,1,1);
+        colorAttribute.needsUpdate=true;
+        record.material.map=texture;
+        record.material.needsUpdate=true;
+        record.satelliteTexture=texture;
+      })
+      .catch(error=>console.warn("[Airtransit] Satellite imagery chunk unavailable:",record.key,error));
+  };
+
+  const updateChunks=(aircraftX:number,aircraftZ:number,force=false)=>{
+    const column=Math.floor((aircraftX-minX)/CHUNK_SIZE);
+    const row=Math.floor((aircraftZ-minZ)/CHUNK_SIZE);
+    if(!force&&column===lastChunkColumn&&row===lastChunkRow
+      &&Math.hypot(aircraftX-lastUpdateX,aircraftZ-lastUpdateZ)<2500)return;
+    const required=new Set<string>();
+    for(let dz=-CHUNK_RADIUS;dz<=CHUNK_RADIUS;dz++){
+      for(let dx=-CHUNK_RADIUS;dx<=CHUNK_RADIUS;dx++){
+        const chunkColumn=column+dx,chunkRow=row+dz;
+        const x0=minX+chunkColumn*CHUNK_SIZE,z0=minZ+chunkRow*CHUNK_SIZE;
+        if(x0>=maxX||z0>=maxZ||x0+CHUNK_SIZE<=minX||z0+CHUNK_SIZE<=minZ)continue;
+        const x1=Math.min(maxX,x0+CHUNK_SIZE),z1=Math.min(maxZ,z0+CHUNK_SIZE);
+        if(!chunkTouchesLand(x0,x1,z0,z1))continue;
+        const key=chunkColumn+":"+chunkRow;
+        required.add(key);
+        const centerChunkX=(x0+x1)*0.5,centerChunkZ=(z0+z1)*0.5;
+        const distance=Math.hypot(centerChunkX-aircraftX,centerChunkZ-aircraftZ);
+        const segments=distance<CHUNK_SIZE*1.2?64:distance<CHUNK_SIZE*2.2?32:16;
+        let record=chunks.get(key);
+        if(!record||record.segments!==segments||record.revision!==terrainRevision){
+          if(record){
+            disposeChunk(record);
+            chunks.delete(key);
+          }
+          record=buildChunk(key,x0,x1,z0,z1,segments)||undefined;
+          if(record)chunks.set(key,record);
+        }
+        if(record&&distance<=SATELLITE_RADIUS)requestSatelliteImagery(record);
+      }
+    }
+    for(const [key,record] of chunks){
+      if(!required.has(key)){
+        disposeChunk(record);
+        chunks.delete(key);
+      }
+    }
+    lastChunkColumn=column;
+    lastChunkRow=row;
+    lastUpdateX=aircraftX;
+    lastUpdateZ=aircraftZ;
+  };
+
+  updateChunks(0,0,true);
+
+  // DEM, coastline and optional GIS overlays load independently so one slow service
+  // cannot delay terrain refinement or imagery for the whole island.
+  void loadElevationTiles().then(tiles=>{
+    if(tiles.size){
+      tiles.forEach((tile,key)=>demTiles.set(key,tile));
+      terrainRevision++;
+      refreshOverview();
+      updateChunks(lastUpdateX,lastUpdateZ,true);
+      console.info("[Airtransit] Jamaica DEM loaded: "+demTiles.size+" Copernicus GLO-30 tiles at "+RASTER_SIZE+" samples per side.");
     }else{
       console.warn("[Airtransit] Jamaica terrain is using procedural relief fallback.");
     }
-    const rivers=results[1].status==="fulfilled"?results[1].value:[];
-    if(rivers.length){addRivers(scene,rivers,getGroundHeight);console.info("[Airtransit] WRA river/stream features: "+rivers.length);}
-    else console.warn("[Airtransit] Jamaica river layer unavailable.");
-    const communities=results[2].status==="fulfilled"?results[2].value:[];
-    if(communities.length){addCommunityPatches(scene,communities,getGroundHeight);console.info("[Airtransit] Jamaica community placeholders: "+communities.length);}
-    else console.warn("[Airtransit] Jamaica community layer unavailable.");
-    const large=results[3].status==="fulfilled"?results[3].value:[];
-    const general=results[4].status==="fulfilled"?results[4].value:[];
+  }).catch(error=>console.warn("[Airtransit] Jamaica DEM unavailable; using relief fallback.",error));
+
+  void queryLayer(BOUNDARY_SERVICE,"*",100).then(features=>{
+    const boundaries=extractIslandBoundaries(features);
+    if(boundaries.length){
+      landPolygons=boundaries;
+      terrainRevision++;
+      refreshOverview();
+      updateChunks(lastUpdateX,lastUpdateZ,true);
+      console.info("[Airtransit] Official Jamaica boundary polygons loaded: "+boundaries.length+".");
+    }
+  }).catch(error=>console.warn("[Airtransit] Official island coastline unavailable; using fallback outline.",error));
+
+  void queryLayer(RIVER_SERVICE,"*",1500).then(features=>{
+    if(features.length){
+      addRivers(scene,features,getGroundHeight);
+      console.info("[Airtransit] WRA river/stream features: "+features.length);
+    }else console.warn("[Airtransit] Jamaica river layer returned no features.");
+  }).catch(error=>console.warn("[Airtransit] Jamaica river layer unavailable.",error));
+
+  void queryLayer(COMMUNITY_SERVICE,"PARISH,COMM_NAME_,SUM_Popula,SUM_Dwelli",1500).then(features=>{
+    if(features.length){
+      addCommunityPatches(scene,features,getGroundHeight);
+      console.info("[Airtransit] Jamaica community placeholders: "+features.length);
+    }else console.warn("[Airtransit] Jamaica community layer returned no features.");
+  }).catch(error=>console.warn("[Airtransit] Jamaica community layer unavailable.",error));
+
+  void Promise.all([
+    queryLayer(LARGE_QUARRY_SERVICE,"*",500).catch(error=>{
+      console.warn("[Airtransit] Large quarry layer unavailable.",error);
+      return [] as ArcFeature[];
+    }),
+    queryLayer(QUARRY_SERVICE,"*",500).catch(error=>{
+      console.warn("[Airtransit] General quarry layer unavailable.",error);
+      return [] as ArcFeature[];
+    })
+  ]).then(([large,general])=>{
     addQuarryScars(scene,large,general,getGroundHeight);
     console.info("[Airtransit] Jamaica quarry site records: "+(large.length+general.length));
-  })();
+  });
 
-  return {getGroundHeight};
+  return {
+    getGroundHeight,
+    update:(aircraftX:number,aircraftZ:number)=>updateChunks(aircraftX,aircraftZ)
+  };
 }
