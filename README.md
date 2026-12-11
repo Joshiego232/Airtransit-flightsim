@@ -116,6 +116,7 @@ The geographic expansion keeps the detailed Norman Manley International Airport 
 ### Geographic data acknowledgements
 
 - Copernicus DEM GLO-30 public COG tiles: https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/readme.html
+- Jamaica administrative boundary polygons (island mask/coastline): https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/ALL_JAMAICA_ADMIN_BND/FeatureServer/0
 - Water Resources Authority of Jamaica, River layer: https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/Ground_and_Surface_Water_Monitoring_Network__Jamaica_WFL1/FeatureServer/2
 - Jamaica 2022 community boundaries (preliminary): https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMAICA_2022_COMMUNITIES___PRELIMINARY_WFL1/FeatureServer/0
 - Jamaica Minerals Information Administration (JAMMIA) quarry layers: https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMMIA_web_map/FeatureServer

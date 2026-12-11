@@ -62,6 +62,7 @@ const RIVER_SERVICE = "https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest
 const COMMUNITY_SERVICE = "https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMAICA_2022_COMMUNITIES___PRELIMINARY_WFL1/FeatureServer/0";
 const LARGE_QUARRY_SERVICE = "https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMMIA_web_map/FeatureServer/12";
 const QUARRY_SERVICE = "https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMMIA_web_map/FeatureServer/14";
+const BOUNDARY_SERVICE = "https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/ALL_JAMAICA_ADMIN_BND/FeatureServer/0";
 
 const toWorld = (lon: number, lat: number): WorldPoint => ({
   x: (lon - NMIA.lon) * LON_METRES,
@@ -71,17 +72,43 @@ const toGeo = (x: number, z: number): GeoPoint => ({
   lon: NMIA.lon + x / LON_METRES,
   lat: NMIA.lat - z / METRES_PER_DEGREE
 });
-const landPolygon = COASTLINE.map(point => toWorld(point.lon, point.lat));
+let landPolygons: WorldPoint[][] = [COASTLINE.map(point => toWorld(point.lon, point.lat))];
 
-function insideIsland(x: number, z: number): boolean {
-  let inside = false;
-  for (let i = 0, j = landPolygon.length - 1; i < landPolygon.length; j = i++) {
-    const a = landPolygon[i], b = landPolygon[j];
-    const crosses = (a.z > z) !== (b.z > z)
-      && x < ((b.x - a.x) * (z - a.z)) / ((b.z - a.z) || 1e-9) + a.x;
-    if (crosses) inside = !inside;
+function pointInRing(x:number,z:number,polygon:WorldPoint[]):boolean {
+  let inside=false;
+  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+    const a=polygon[i],b=polygon[j];
+    const crosses=(a.z>z)!==(b.z>z)
+      &&x<((b.x-a.x)*(z-a.z))/((b.z-a.z)||1e-9)+a.x;
+    if(crosses)inside=!inside;
   }
   return inside;
+}
+
+function insideIsland(x:number,z:number):boolean {
+  return landPolygons.some(polygon=>pointInRing(x,z,polygon));
+}
+
+function extractIslandBoundaries(features:ArcFeature[]):WorldPoint[][] {
+  const polygons:WorldPoint[][]=[];
+  for(const feature of features){
+    const rings=feature.geometry?.rings||[];
+    if(!rings.length)continue;
+    let largest:number[][]|null=null;
+    let largestArea=0;
+    for(const ring of rings){
+      if(!ring||ring.length<10)continue;
+      let area=0;
+      for(let i=0;i<ring.length-1;i++){
+        area+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+      }
+      if(Math.abs(area)>largestArea){largestArea=Math.abs(area);largest=ring;}
+    }
+    if(!largest)continue;
+    const polygon=largest.map(point=>toWorld(Number(point[0]),Number(point[1])));
+    if(polygon.length>=10)polygons.push(polygon);
+  }
+  return polygons;
 }
 
 function smoothstep(a: number, b: number, value: number): number {
@@ -377,8 +404,9 @@ function addQuarryScars(scene:THREE.Scene,large:ArcFeature[],general:ArcFeature[
 }
 
 export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:number,z:number)=>number):JamaicaWorld {
-  const minX=Math.min(...landPolygon.map(p=>p.x)),maxX=Math.max(...landPolygon.map(p=>p.x));
-  const minZ=Math.min(...landPolygon.map(p=>p.z)),maxZ=Math.max(...landPolygon.map(p=>p.z));
+  const staticBounds=landPolygons.flat();
+  const minX=Math.min(...staticBounds.map(p=>p.x))-5000,maxX=Math.max(...staticBounds.map(p=>p.x))+5000;
+  const minZ=Math.min(...staticBounds.map(p=>p.z))-5000,maxZ=Math.max(...staticBounds.map(p=>p.z))+5000;
   const centerX=(minX+maxX)/2,centerZ=(minZ+maxZ)/2;
   const demTiles=new Map<string,RasterTile>();
   const sampleBase=(lon:number,lat:number):number=>{
@@ -421,7 +449,7 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
     for(let col=0;col<GRID_X;col++){
       const x=THREE.MathUtils.lerp(minX,maxX,(col+0.5)/GRID_X);
       const z=THREE.MathUtils.lerp(minZ,maxZ,(row+0.5)/GRID_Z);
-      if(!insideIsland(x,z))continue;
+      if(!insideIsland(x,z)||Math.hypot(x,z)<AIRPORT_HOLE)continue;
       const a=row*(GRID_X+1)+col,b=a+1,c=a+GRID_X+1,d=c+1;
       indices.push(a,c,b,b,c,d);
     }
@@ -437,6 +465,20 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
   }));
   island.name="Jamaica - full island terrain";island.castShadow=false;island.receiveShadow=true;
   scene.add(island);
+
+  const rebuildLandIndices=()=>{
+    const next:number[]=[];
+    for(let row=0;row<GRID_Z;row++){
+      for(let col=0;col<GRID_X;col++){
+        const x=THREE.MathUtils.lerp(minX,maxX,(col+0.5)/GRID_X);
+        const z=THREE.MathUtils.lerp(minZ,maxZ,(row+0.5)/GRID_Z);
+        if(!insideIsland(x,z)||Math.hypot(x,z)<AIRPORT_HOLE)continue;
+        const a=row*(GRID_X+1)+col,b=a+1,c=a+GRID_X+1,d=c+1;
+        next.push(a,c,b,b,c,d);
+      }
+    }
+    terrainGeometry.setIndex(next);
+  };
 
   const refreshTerrain=()=>{
     const position=terrainGeometry.getAttribute("position") as THREE.BufferAttribute;
@@ -459,8 +501,19 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
       queryLayer(RIVER_SERVICE,"*",1500),
       queryLayer(COMMUNITY_SERVICE,"PARISH,COMM_NAME_,SUM_Popula,SUM_Dwelli",1500),
       queryLayer(LARGE_QUARRY_SERVICE,"*",500),
-      queryLayer(QUARRY_SERVICE,"*",500)
+      queryLayer(QUARRY_SERVICE,"*",500),
+      queryLayer(BOUNDARY_SERVICE,"*",100)
     ]);
+    const boundaryResult=results[5];
+    if(boundaryResult.status==="fulfilled"){
+      const boundaries=extractIslandBoundaries(boundaryResult.value);
+      if(boundaries.length){
+        landPolygons=boundaries;
+        rebuildLandIndices();
+        refreshTerrain();
+        console.info("[Airtransit] Official Jamaica boundary polygons loaded: "+boundaries.length+".");
+      }
+    }
     const elevation=results[0];
     if(elevation.status==="fulfilled"&&elevation.value.size){
       elevation.value.forEach((tile,key)=>demTiles.set(key,tile));
