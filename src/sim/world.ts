@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createAircraftModel } from "./aircraft";
+import { createJamaicaWorld } from "./jamaica";
 
 export interface AirportWorld {
   bridge: THREE.Group;
@@ -632,6 +633,8 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
     const flatten = Math.max(airportFlat, cityFlat);
     return lowHills * (1 - coast) * (1 - flatten) - coast * 7.5;
   };
+  const jamaicaWorld = createJamaicaWorld(scene, terrainHeight);
+
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(4200, 4200),
     new THREE.MeshStandardMaterial({ color: 0x28667b, roughness: 0.32, metalness: 0.12 })
@@ -678,7 +681,7 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
   return {
     bridge,
     bridgeAngle: Math.PI / 2,
-    getGroundHeight: terrainHeight,
+    getGroundHeight: jamaicaWorld.getGroundHeight,
     update: (delta: number, deployed: boolean) => {
       const target = deployed ? 0 : Math.PI / 2;
       // The telescopic bridge rotates only after a user command.

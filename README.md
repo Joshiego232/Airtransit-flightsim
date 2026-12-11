@@ -100,3 +100,22 @@ docs/
 - Avoid adding map/airport selection complexity until the current airport has a stable visual baseline.
 
 See docs/ROADMAP.md for the staged expansion plan.
+
+
+## Jamaica island world
+
+The geographic expansion keeps the detailed Norman Manley International Airport (MKJP) scene as the local high-detail airport environment and adds a near-full-scale Jamaica terrain mesh around it.
+
+- The island is mapped in real-world metres around NMIA, with a geographic coastline, Caribbean water plane and terrain heights.
+- Elevation uses public Copernicus DEM GLO-30 COG tiles, sampled into a performance-conscious island mesh. The source is a 30 m digital surface model; vegetation and structures can affect some elevation values. If public tiles are unavailable, the world uses a procedural relief fallback.
+- Rivers and seasonal streams are loaded from the Water Resources Authority of Jamaica centerline layer.
+- Community areas are represented by muted satellite-style ground patches using the 2022 preliminary Jamaica community dataset and population/dwelling attributes. These are geographic placeholders only, not buildings or streets.
+- Quarry and mining locations are represented by approximate exposed-earth terrain scars from JAMMIA point layers. The source layers are point locations, not surveyed excavation footprints.
+- No new buildings, streets or highways are generated outside the existing NMIA airport environment.
+
+### Geographic data acknowledgements
+
+- Copernicus DEM GLO-30 public COG tiles: https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/readme.html
+- Water Resources Authority of Jamaica, River layer: https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/Ground_and_Surface_Water_Monitoring_Network__Jamaica_WFL1/FeatureServer/2
+- Jamaica 2022 community boundaries (preliminary): https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMAICA_2022_COMMUNITIES___PRELIMINARY_WFL1/FeatureServer/0
+- Jamaica Minerals Information Administration (JAMMIA) quarry layers: https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMMIA_web_map/FeatureServer

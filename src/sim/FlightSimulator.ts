@@ -70,9 +70,9 @@ export class FlightSimulator {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xa9c5d2);
-    this.scene.fog = new THREE.Fog(0xa9c5d2, 580, 1950);
+    this.scene.fog = new THREE.Fog(0xa9c5d2, 52000, 260000);
 
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 4200);
+    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 300000);
     this.camera.position.set(0, 18, 54);
 
     this.addLighting();

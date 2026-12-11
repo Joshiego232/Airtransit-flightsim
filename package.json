@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A detailed single-airport browser flight simulator built with Three.js and an Express session API.",
-  "engines": { "node": ">=20.0.0" },
+  "description": "A browser-based flight simulator with a near-full-scale Jamaica terrain world and Norman Manley International Airport.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev": "concurrently -k \"vite --host 0.0.0.0\" \"tsx watch server/index.ts\"",
     "build": "tsc --noEmit && vite build",
@@ -17,7 +19,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.172.0",
-    "tsx": "^4.19.2"
+    "tsx": "^4.19.2",
+    "geotiff": "^3.0.5"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

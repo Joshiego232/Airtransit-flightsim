@@ -46,3 +46,14 @@
 - Avoid large unbounded object counts. Use instancing, LOD and visibility ranges for foliage and city assets.
 - Keep the world usable on integrated graphics and browser-based Chromebook sessions.
 - Airport equipment that is explicitly user-controlled must never move automatically.
+
+
+## Milestone 0.5 — Jamaica island terrain
+
+- Add a near-full-scale 1:1 geographic Jamaica terrain mesh around the existing MKJP airport scene.
+- Stream Copernicus GLO-30 elevation tiles and retain a procedural fallback for offline or blocked requests.
+- Add Jamaica-wide WRA river and seasonal-waterway centerlines.
+- Add population-scaled satellite-style placeholders for 2022 community locations.
+- Add approximate quarry/mining terrain scars from JAMMIA site points.
+- Keep the existing NMIA airport scene and local airport objects unchanged.
+- Do not add island-wide buildings, streets or highways in this terrain-only phase.
