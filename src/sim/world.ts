@@ -6,7 +6,7 @@ export interface AirportWorld {
   bridge: THREE.Group;
   bridgeAngle: number;
   getGroundHeight: (x: number, z: number) => number;
-  update: (delta: number, deployed: boolean) => void;
+  update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => void;
 }
 
 const seeded = (seed: number) => {
@@ -682,7 +682,8 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
     bridge,
     bridgeAngle: Math.PI / 2,
     getGroundHeight: jamaicaWorld.getGroundHeight,
-    update: (delta: number, deployed: boolean) => {
+    update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => {
+      jamaicaWorld.update(aircraftX, aircraftZ);
       const target = deployed ? 0 : Math.PI / 2;
       // The telescopic bridge rotates only after a user command.
       const alpha = 1 - Math.exp(-delta * 0.75);
