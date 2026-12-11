@@ -31,5 +31,10 @@ export function FlightCanvas({ startMode, onTelemetry, onFlightEvent, onReady, o
     };
   }, [startMode, onTelemetry, onFlightEvent, onReady, onError]);
 
-  return <canvas ref={canvasRef} className="flight-canvas" aria-label="Airtransit flight simulator 3D scene" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="flight-canvas" aria-label="Airtransit flight simulator 3D scene" />
+      <div className="imagery-attribution">Satellite imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community</div>
+    </>
+  );
 }
