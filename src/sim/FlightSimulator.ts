@@ -261,7 +261,7 @@ export class FlightSimulator {
     }
 
     this.aircraft.position.copy(this.position);
-    this.world.update(dt, this.bridgeDeployed);
+    this.world.update(dt, this.bridgeDeployed, this.position.x, this.position.z);
     this.updateCamera(dt);
 
     this.telemetryElapsed += dt;
