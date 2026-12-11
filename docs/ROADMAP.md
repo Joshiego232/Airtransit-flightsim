@@ -57,3 +57,13 @@
 - Add approximate quarry/mining terrain scars from JAMMIA site points.
 - Keep the existing NMIA airport scene and local airport objects unchanged.
 - Do not add island-wide buildings, streets or highways in this terrain-only phase.
+
+
+
+## Milestone 0.6 — Streamed island terrain and imagery
+
+- Replace the dense island-wide terrain mesh with a lightweight overview and active 8 km terrain chunks.
+- Use distance-based 64/32/16 segment terrain levels around the aircraft and evict chunks outside the active region.
+- Increase sampled Copernicus DEM tile resolution while retaining a fallback terrain surface.
+- Add geographically aligned Esri World Imagery textures to nearby chunks with visible attribution and procedural fallback.
+- Keep detailed NMIA scenery separate and untouched by terrain chunk replacement.
