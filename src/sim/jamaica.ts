@@ -44,6 +44,7 @@ const CHUNK_SIZE = 8000;
 const CHUNK_RADIUS = 2;
 const CHUNK_SURFACE_LIFT = 0.35;
 const SATELLITE_ZOOM = 12;
+const SATELLITE_OVERVIEW_ZOOM = 8;
 const SATELLITE_RADIUS = CHUNK_SIZE * 1.75;
 const RIVER_SEGMENT_LIMIT = 26000;
 
@@ -186,6 +187,12 @@ function loadSatelliteTile(zoom: number, x: number, y: number): Promise<HTMLImag
       + zoom + "/" + y + "/" + wrappedX;
   });
   satelliteTileCache.set(key, promise);
+  // Keep the decoded image cache bounded during long flights across the island.
+  while (satelliteTileCache.size > 96) {
+    const oldestKey = satelliteTileCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    satelliteTileCache.delete(oldestKey);
+  }
   return promise;
 }
 async function makeSatelliteChunkTexture(
@@ -564,14 +571,27 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
   terrainGeometry.computeVertexNormals();
   terrainGeometry.computeBoundingSphere();
   const baseTexture=makeTexture(256,[54,78,45],209841);
-  const island=new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({
+  const overviewMaterial=new THREE.MeshStandardMaterial({
     map:baseTexture,roughness:1,metalness:0,vertexColors:true,side:THREE.DoubleSide
-  }));
-  island.name="Jamaica - island overview terrain";
+  });
+  const island=new THREE.Mesh(terrainGeometry,overviewMaterial);
+  island.name="Jamaica - satellite island overview terrain";
   island.castShadow=false;
   island.receiveShadow=false;
   island.frustumCulled=false;
   scene.add(island);
+
+  // A small low-zoom satellite mosaic covers the whole island; close chunks replace
+  // it with sharper imagery as the aircraft approaches those areas.
+  void makeSatelliteChunkTexture(minX,maxX,minZ,maxZ,SATELLITE_OVERVIEW_ZOOM).then(texture=>{
+    if(!texture)return;
+    const colorAttribute=terrainGeometry.getAttribute("color") as THREE.BufferAttribute;
+    for(let i=0;i<colorAttribute.count;i++)colorAttribute.setXYZ(i,1,1,1);
+    colorAttribute.needsUpdate=true;
+    overviewMaterial.map=texture;
+    overviewMaterial.needsUpdate=true;
+    console.info("[Airtransit] Jamaica satellite overview imagery loaded.");
+  }).catch(error=>console.warn("[Airtransit] Jamaica overview imagery unavailable; using terrain texture.",error));
 
   type ActiveChunk={
     key:string;
