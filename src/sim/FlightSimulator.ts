@@ -58,6 +58,7 @@ export class FlightSimulator {
       antialias: true,
       alpha: false,
       powerPreference: "high-performance",
+      logarithmicDepthBuffer: true,
       stencil: false,
       depth: true
     });
@@ -70,9 +71,10 @@ export class FlightSimulator {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xa9c5d2);
-    this.scene.fog = new THREE.Fog(0xa9c5d2, 52000, 260000);
+    this.scene.fog = new THREE.Fog(0xa9c5d2, 42000, 250000);
 
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 300000);
+    // A practical near plane and logarithmic depth preserve detail across Jamaica-scale distances.
+    this.camera = new THREE.PerspectiveCamera(58, 1, 2, 260000);
     this.camera.position.set(0, 18, 54);
 
     this.addLighting();
@@ -273,21 +275,24 @@ export class FlightSimulator {
     const up = new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, this.yaw);
     const backward = this.forward.clone().multiplyScalar(-1);
+    // At the airport, look out over the landscape instead of aiming down into the runway.
+    // Once airborne, return to the closer chase framing used for normal flight.
+    const groundSceneryView = this.onGround;
     if (this.cameraMode === "chase") {
       this.cameraDesired.copy(this.position)
-        .addScaledVector(backward, 34)
-        .addScaledVector(up, 12);
+        .addScaledVector(backward, groundSceneryView ? 70 : 34)
+        .addScaledVector(up, groundSceneryView ? 28 : 12);
     } else {
       this.cameraDesired.copy(this.position)
-        .addScaledVector(backward, 43)
+        .addScaledVector(backward, groundSceneryView ? 82 : 43)
         .addScaledVector(right, 22)
-        .addScaledVector(up, 19);
+        .addScaledVector(up, groundSceneryView ? 34 : 19);
     }
     this.cameraTarget.lerp(this.cameraDesired, 1 - Math.exp(-delta * 2.8));
     this.camera.position.copy(this.cameraTarget);
     this.lookTarget.copy(this.position)
-      .addScaledVector(this.forward, 17)
-      .add(new THREE.Vector3(0, 3.2, 0));
+      .addScaledVector(this.forward, groundSceneryView ? 480 : 17)
+      .add(new THREE.Vector3(0, groundSceneryView ? 20 : 3.2, 0));
     this.camera.lookAt(this.lookTarget);
   }
 
