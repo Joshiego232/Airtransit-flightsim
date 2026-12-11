@@ -461,9 +461,14 @@ export function createJamaicaWorld(scene:THREE.Scene,localAirportHeight:(x:numbe
   terrainGeometry.setAttribute("uv",new THREE.BufferAttribute(uvs,2));
   terrainGeometry.setIndex(indices);terrainGeometry.computeVertexNormals();terrainGeometry.computeBoundingSphere();
   const island=new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({
-    map:makeTexture(256,[54,78,45],209841),roughness:1,metalness:0,vertexColors:true
+    map:makeTexture(256,[54,78,45],209841),roughness:1,metalness:0,vertexColors:true,
+    side:THREE.DoubleSide
   }));
-  island.name="Jamaica - full island terrain";island.castShadow=false;island.receiveShadow=true;
+  island.name="Jamaica - full island terrain";
+  island.castShadow=false;
+  island.receiveShadow=true;
+  // The island spans hundreds of kilometres; bypass coarse frustum culling at this scale.
+  island.frustumCulled=false;
   scene.add(island);
 
   const rebuildLandIndices=()=>{
