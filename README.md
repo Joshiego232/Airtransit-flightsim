@@ -107,7 +107,9 @@ See docs/ROADMAP.md for the staged expansion plan.
 The geographic expansion keeps the detailed Norman Manley International Airport (MKJP) scene as the local high-detail airport environment and adds a near-full-scale Jamaica terrain mesh around it.
 
 - The island is mapped in real-world metres around NMIA, with a geographic coastline, Caribbean water plane and terrain heights.
-- Elevation uses public Copernicus DEM GLO-30 COG tiles, sampled into a performance-conscious island mesh. The source is a 30 m digital surface model; vegetation and structures can affect some elevation values. If public tiles are unavailable, the world uses a procedural relief fallback.
+- Terrain uses a low-resolution full-island overview plus streamed 8 km chunks around the aircraft. Nearby chunks use 64-segment grids, mid-distance chunks use 32 segments and outer chunks use 16 segments; chunks outside the active 5×5 region are removed.
+- Elevation uses public Copernicus DEM GLO-30 COG tiles, sampled to 1024×1024 per 1° source tile for a browser/memory compromise. The source is a 30 m digital surface model; vegetation and structures can affect some elevation values. If public tiles are unavailable, the world uses a procedural relief fallback.
+- Nearby terrain chunks request geographically aligned Esri World Imagery satellite tiles and assemble only the images required for those chunks. Far terrain keeps the lightweight overview texture. Imagery is online-only and uses a procedural fallback when tiles cannot be loaded.
 - Rivers and seasonal streams are loaded from the Water Resources Authority of Jamaica centerline layer.
 - Community areas are represented by muted satellite-style ground patches using the 2022 preliminary Jamaica community dataset and population/dwelling attributes. These are geographic placeholders only, not buildings or streets.
 - Quarry and mining locations are represented by approximate exposed-earth terrain scars from JAMMIA point layers. The source layers are point locations, not surveyed excavation footprints.
@@ -116,6 +118,7 @@ The geographic expansion keeps the detailed Norman Manley International Airport 
 ### Geographic data acknowledgements
 
 - Copernicus DEM GLO-30 public COG tiles: https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/readme.html
+- Esri World Imagery tiles: https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer (visible attribution is provided in the simulator).
 - Jamaica administrative boundary polygons (island mask/coastline): https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/ALL_JAMAICA_ADMIN_BND/FeatureServer/0
 - Water Resources Authority of Jamaica, River layer: https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/Ground_and_Surface_Water_Monitoring_Network__Jamaica_WFL1/FeatureServer/2
 - Jamaica 2022 community boundaries (preliminary): https://services6.arcgis.com/3R3y1KXaPJ9BFnsU/ArcGIS/rest/services/JAMAICA_2022_COMMUNITIES___PRELIMINARY_WFL1/FeatureServer/0
