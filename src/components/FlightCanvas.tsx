@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { FlightSimulator } from "../sim/FlightSimulator";
-import type { AircraftId, StartMode, Telemetry } from "../shared/types";
+import type { AircraftId, LiveryId, StartMode, Telemetry } from "../shared/types";
 
 interface FlightCanvasProps {
   startMode: StartMode;
   aircraftId: AircraftId;
+  liveryId: LiveryId;
   onTelemetry: (telemetry: Telemetry) => void;
   onFlightEvent: (event: "takeoff" | "landing", telemetry: Telemetry) => void;
   onReady: (simulator: FlightSimulator | null) => void;
@@ -15,6 +16,7 @@ interface FlightCanvasProps {
 export function FlightCanvas({
   startMode,
   aircraftId,
+  liveryId,
   onTelemetry,
   onFlightEvent,
   onReady,
@@ -29,7 +31,7 @@ export function FlightCanvas({
     let simulator: FlightSimulator | null = null;
     try {
       simulator = new FlightSimulator(
-        canvas, startMode, aircraftId, onTelemetry, onFlightEvent, onPauseChange
+        canvas, startMode, aircraftId, liveryId, onTelemetry, onFlightEvent, onPauseChange
       );
       onReady(simulator);
     } catch (error) {
@@ -41,7 +43,7 @@ export function FlightCanvas({
       onReady(null);
       simulator?.dispose();
     };
-  }, [startMode, aircraftId, onTelemetry, onFlightEvent, onReady, onPauseChange, onError]);
+  }, [startMode, aircraftId, liveryId, onTelemetry, onFlightEvent, onReady, onPauseChange, onError]);
 
   return (
     <>

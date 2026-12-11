@@ -248,6 +248,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--teal-bright
 .option-copy small { overflow: hidden; color: #829795; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .option-check { color: #91dfd0; font-size: 14px; }
 .aircraft-option-icon.b777 { flex-basis: 34px; width: 34px; font-family: var(--mono); font-size: 8px; }
+.livery-icon { font-family: var(--mono); font-size: 8px; }
+.livery-icon.lufthansa { color: #f9c62e; background: #102c66; }
 .callsign-field { display: block; margin-bottom: 18px; }
 .callsign-field input {
   width: 100%;

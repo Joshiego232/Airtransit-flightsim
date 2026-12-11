@@ -1,10 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { AircraftId, FlightLogEntry, StartMode, Telemetry } from "../shared/types";
+import type { AircraftId, FlightLogEntry, LiveryId, StartMode, Telemetry } from "../shared/types";
 import {
-  createAirbusA320,
   createAirbusA320LandingGear,
-  type AirbusA320Controller,
   type AirbusA320LandingGear
 } from "./createAirbusA320.js";
 import { createBoeing777LandingGear, type Boeing777LandingGear } from "./createBoeing777LandingGear";
@@ -29,23 +27,103 @@ const METRES_TO_FEET = 3.28084;
 
 type FlightEvent = "takeoff" | "landing";
 
+const BOEING_777_LIVERY_TEXTURES: Record<string, string> = {
+  "FUZEL-FACES": "Fuselage Lufthansa 777.jpeg",
+  "FUZEL-FACES_0": "Fuselage Lufthansa 777.jpeg",
+  "FUZEL-FACES_1": "Fuselage Lufthansa 777.jpeg",
+  "FUZEL-FACES_2": "Fuselage Lufthansa 777.jpeg",
+  "KIL-FACES": "KIL-FACES_baseColor(Lufth)1.png",
+  "KRILO_LEV-FACES": "KRILO_LEV-FACES_baseColor.png",
+  "KRILO_LEV01-FACES": "KRILO_LEV01-FACES_baseColor.png",
+  "OPER_GOR-FACES": "OPER_GOR-FACES_baseColor.png",
+  "DVIGATEL-FACES_1": "DVIGATEL01-FACES_1_baseColor(Luft).jpeg",
+  "DVIGATEL01-FACES_1": "DVIGATEL01-FACES_1_baseColor(Luft).jpeg",
+  "PILON-FACES": "PILON-FACES_baseColor.png",
+  "PILON01-FACES": "PILON-FACES_baseColor.png",
+  "COREN-FACES": "COREN-FACES_baseColor(Lufthansa).jpeg",
+  "GIDR_LV-FACES": "GIDR_LV-FACES_baseColor.png",
+  "GIDR_LV01-FACES": "GIDR_LV-FACES_baseColor.png"
+};
+
+function applyBoeing777Livery(model: THREE.Object3D, liveryId: LiveryId): void {
+  if (liveryId !== "lufthansa") return;
+
+  const textureLoader = new THREE.TextureLoader();
+  const textures = new Map<string, THREE.Texture>();
+  const entries = Object.entries(BOEING_777_LIVERY_TEXTURES);
+  let pending = entries.length;
+
+  const applyTextures = () => {
+    model.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const material = object.material;
+      if (Array.isArray(material)) {
+        material.forEach((entry) => {
+          const texture = textures.get(entry.name);
+          if (texture && "map" in entry) {
+            entry.map = texture;
+            if (entry.name.startsWith("FUZEL-FACES")) {
+              entry.color.set(0xffffff);
+              entry.opacity = 1;
+              entry.transparent = false;
+            }
+            entry.needsUpdate = true;
+          }
+        });
+      } else {
+        const texture = textures.get(material.name);
+        if (texture && "map" in material) {
+          material.map = texture;
+          if (material.name.startsWith("FUZEL-FACES")) {
+            material.color.set(0xffffff);
+            material.opacity = 1;
+            material.transparent = false;
+          }
+          material.needsUpdate = true;
+        }
+      }
+    });
+  };
+
+  entries.forEach(([materialName, fileName]) => {
+    textureLoader.load(
+      `/boeing777/Lufthansa/${encodeURIComponent(fileName)}`,
+      (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 8;
+        texture.flipY = false;
+        texture.wrapS = THREE.ClampToEdgeWrapping;
+        texture.wrapT = THREE.ClampToEdgeWrapping;
+        texture.needsUpdate = true;
+        textures.set(materialName, texture);
+        pending -= 1;
+        if (pending === 0) applyTextures();
+      },
+      undefined,
+      (error) => {
+        console.error(`Unable to load Lufthansa texture ${fileName}.`, error);
+        pending -= 1;
+        if (pending === 0) applyTextures();
+      }
+    );
+  });
+}
+
 export class FlightSimulator {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly world: AirportWorld;
   private readonly aircraft: THREE.Group;
-  private readonly fallbackAircraft: THREE.Group;
-  private readonly aircraftController: AirbusA320Controller;
   private landingGearVisual: AirbusA320LandingGear | Boeing777LandingGear | null = null;
   private readonly canvas: HTMLCanvasElement;
   private readonly startMode: StartMode;
   private readonly aircraftId: AircraftId;
+  private readonly liveryId: LiveryId;
   private readonly onTelemetry: (telemetry: Telemetry) => void;
   private readonly onFlightEvent: (event: FlightEvent, telemetry: Telemetry) => void;
   private readonly onPauseChange: (paused: boolean) => void;
   private readonly pressed = new Set<string>();
-  private readonly clock = new THREE.Clock();
   private animationFrame = 0;
   private telemetryElapsed = 0;
   private previousTime = 0;
@@ -84,6 +162,7 @@ export class FlightSimulator {
     canvas: HTMLCanvasElement,
     startMode: StartMode,
     aircraftId: AircraftId,
+    liveryId: LiveryId,
     onTelemetry: (telemetry: Telemetry) => void,
     onFlightEvent: (event: FlightEvent, telemetry: Telemetry) => void,
     onPauseChange: (paused: boolean) => void
@@ -91,6 +170,7 @@ export class FlightSimulator {
     this.canvas = canvas;
     this.startMode = startMode;
     this.aircraftId = aircraftId;
+    this.liveryId = liveryId;
     this.onTelemetry = onTelemetry;
     this.onFlightEvent = onFlightEvent;
     this.onPauseChange = onPauseChange;
@@ -123,13 +203,8 @@ export class FlightSimulator {
     this.addLighting();
     this.world = createAirportWorld(this.scene);
     addAirportParkedAircraft(this.scene);
-    const aircraftModel = createAirbusA320(0x1f7582);
     this.aircraft = new THREE.Group();
     this.aircraft.name = aircraftId === "a320" ? "A320neo" : "Boeing 777";
-    this.fallbackAircraft = aircraftModel.aircraft;
-    this.fallbackAircraft.visible = aircraftId === "a320";
-    this.aircraft.add(this.fallbackAircraft);
-    this.aircraftController = aircraftModel.controller;
     this.scene.add(this.aircraft);
     this.loadAircraftModel();
 
@@ -349,11 +424,6 @@ export class FlightSimulator {
 
     const orientation = new THREE.Euler(this.pitch, this.yaw, this.roll, "YXZ");
     this.aircraft.rotation.set(orientation.x, orientation.y, orientation.z, "YXZ");
-    if (this.fallbackAircraft.visible) {
-      this.aircraftController.setAilerons(rollInput);
-      this.aircraftController.setElevators(pitchInput);
-      this.aircraftController.setRudder(rudderInput);
-    }
     this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
 
     const braking = (this.braking || this.pressed.has("Space")) && this.onGround;
@@ -446,33 +516,15 @@ export class FlightSimulator {
 =======
     const gearTarget = this.gearDown ? 1 : 0;
     this.gearExtension = THREE.MathUtils.clamp(
-      this.gearExtension + Math.sign(gearTarget - this.gearExtension) * dt * 0.65,
+      this.gearExtension + Math.sign(gearTarget - this.gearExtension) * dt
+        * (this.aircraftId === "b777" ? 0.18 : 0.65),
       0,
       1
     );
-    if (this.fallbackAircraft.visible) {
-      this.aircraftController.setGearExtension(this.gearExtension);
-      this.aircraftController.setSteering(this.onGround ? rudderInput * 0.32 : 0);
-      this.aircraftController.setFlaps(this.flapSetting);
-      this.aircraftController.setSpoilers(spoilers);
-      this.aircraftController.setGearCompression(
-        this.onGround ? 0.06 + this.landingImpact * 0.3 : 0,
-        this.onGround ? 0.08 + this.landingImpact * 0.48 : 0,
-        this.onGround ? 0.08 + this.landingImpact * 0.48 : 0
-      );
-      this.aircraftController.spinWheels((this.speed * dt) / 0.55);
-      this.aircraftController.updateEngines(this.throttle * 100, dt);
-      this.aircraftController.setThrustReversers(reverseThrust ? 1 : 0);
-      this.aircraftController.updateLights(this.clock.getElapsedTime(), {
-        nav: true,
-        strobe: true,
-        beacon: true,
-        landing: !this.onGround,
-        taxi: this.onGround && this.speed < 25,
-        logo: true
-      });
-    }
     this.landingGearVisual?.setExtension(this.gearExtension);
+    if (this.landingGearVisual && "setPitch" in this.landingGearVisual) {
+      this.landingGearVisual.setPitch(this.pitch);
+    }
     this.landingGearVisual?.spinWheels(this.onGround ? (this.speed * dt) / 0.55 : 0);
     this.world.update(dt, this.bridgeDeployed);
 >>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
@@ -486,7 +538,9 @@ export class FlightSimulator {
   }
 
   private loadAircraftModel() {
-    const modelPath = this.aircraftId === "a320" ? "/scene.gltf" : "/boeing777/scene.gltf";
+    const modelPath = this.aircraftId === "a320"
+      ? "/a320/scene.gltf"
+      : "/boeing777/scene.gltf";
     new GLTFLoader().load(
       modelPath,
       (gltf) => {
@@ -533,13 +587,13 @@ export class FlightSimulator {
         });
 
         this.aircraft.add(model);
+        applyBoeing777Livery(model, this.liveryId);
         const landingGear = this.aircraftId === "a320"
           ? createAirbusA320LandingGear()
-          : createBoeing777LandingGear();
+          : createBoeing777LandingGear(this.liveryId);
         landingGear.setExtension(this.gearExtension);
         this.landingGearVisual = landingGear;
         this.aircraft.add(landingGear.group);
-        this.fallbackAircraft.visible = false;
       },
       undefined,
       (error) => {

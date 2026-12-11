@@ -77,8 +77,7 @@ To depart from the gate, release the parking brake if set, select takeoff flaps 
 
 ~~~
 public/
-  scene.gltf              A320neo aircraft visual
-  scene.bin               Aircraft mesh data required by scene.gltf
+  a320/                   A320neo aircraft visual and mesh data
   boeing777/              Boeing 777 visual, textures and attribution
 src/
   App.tsx                 Launch screen and in-flight HUD

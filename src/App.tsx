@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlightCanvas } from "./components/FlightCanvas";
 import { FlightSimulator } from "./sim/FlightSimulator";
-import type { AircraftConfig, AircraftId, AirportConfig, PilotSession, StartMode, Telemetry } from "./shared/types";
+import type {
+  AircraftConfig,
+  AircraftId,
+  AirportConfig,
+  LiveryId,
+  PilotSession,
+  StartMode,
+  Telemetry
+} from "./shared/types";
 
 const fallbackAirport: AirportConfig = {
   id: "mkjp",
@@ -59,6 +67,7 @@ type ApiStatus = "checking" | "online" | "offline";
 export default function App() {
   const [airport, setAirport] = useState(fallbackAirport);
   const [selectedAircraftId, setSelectedAircraftId] = useState<AircraftId>("a320");
+  const [selectedLiveryId, setSelectedLiveryId] = useState<LiveryId>("default");
   const [callsign, setCallsign] = useState("AIRTRANSIT 01");
   const [preferredStart, setPreferredStart] = useState<StartMode>("gate");
   const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
@@ -287,6 +296,32 @@ export default function App() {
             </div>
           </div>
 
+          {selectedAircraftId === "b777" && (
+            <div className="start-block livery-select-block">
+              <div className="section-label">SELECT LIVERY</div>
+              <div className="start-options">
+                <button
+                  className={selectedLiveryId === "default" ? "start-option selected" : "start-option"}
+                  aria-pressed={selectedLiveryId === "default"}
+                  onClick={() => setSelectedLiveryId("default")}
+                >
+                  <span className="option-icon livery-icon">777</span>
+                  <span className="option-copy"><strong>Original</strong><small>Factory livery</small></span>
+                  <span className="option-check">{selectedLiveryId === "default" ? "✓" : ""}</span>
+                </button>
+                <button
+                  className={selectedLiveryId === "lufthansa" ? "start-option selected" : "start-option"}
+                  aria-pressed={selectedLiveryId === "lufthansa"}
+                  onClick={() => setSelectedLiveryId("lufthansa")}
+                >
+                  <span className="option-icon livery-icon lufthansa">LH</span>
+                  <span className="option-copy"><strong>Lufthansa</strong><small>Blue and yellow livery</small></span>
+                  <span className="option-check">{selectedLiveryId === "lufthansa" ? "✓" : ""}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="start-block">
             <div className="section-label">START POSITION</div>
             <div className="start-options">
@@ -330,6 +365,7 @@ export default function App() {
       <FlightCanvas
         startMode={preferredStart}
         aircraftId={selectedAircraftId}
+        liveryId={selectedLiveryId}
         onTelemetry={handleTelemetry}
         onFlightEvent={handleFlightEvent}
         onReady={handleSimulatorReady}

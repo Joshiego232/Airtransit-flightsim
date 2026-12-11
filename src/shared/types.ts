@@ -1,5 +1,6 @@
 export type StartMode = "gate" | "runway";
 export type AircraftId = "a320" | "b777";
+export type LiveryId = "default" | "lufthansa";
 
 export interface AirportConfig {
   id: string;
