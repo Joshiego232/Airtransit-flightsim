@@ -106,6 +106,14 @@ function fallbackRelief(lon: number, lat: number): number {
   return THREE.MathUtils.clamp(Math.max(0,rolling) * (lat < 17.96 ? 0.82 : 1) + peaks, 0, 2256);
 }
 
+function seeded(seed: number): () => number {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
 function tilePart(value: number, latitude: boolean): string {
   const direction = latitude ? (value >= 0 ? "N" : "S") : (value >= 0 ? "E" : "W");
   return direction + Math.abs(value).toString().padStart(2,"0") + "_00";
