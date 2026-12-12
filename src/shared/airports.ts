@@ -51,7 +51,7 @@ export const AIRPORTS: AirportConfig[] = [
   },
   {
     id: "northwind",
-    name: "Northwind Regional Airport",
+    name: "Northwind International Airport",
     icao: "AUNW",
     city: "Northwind",
     country: "Aurelia",
