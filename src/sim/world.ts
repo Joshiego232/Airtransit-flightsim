@@ -607,7 +607,8 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
       const x = -16.8 + i * 4.8;
       addBox(scene, [2.4, 0.06, 34], [x, 0.3, z - end * 38], white, { cast: false });
     }
-    const num = end < 0 ? "12" : "30";
+    const runwayPair = airport.runway.split(" · ")[0]?.split("/") ?? ["18", "36"];
+    const num = end < 0 ? runwayPair[0] : runwayPair[1] ?? runwayPair[0];
     const texture = makeTextTexture(num, 256, 256);
     const numberMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(14, 14),
