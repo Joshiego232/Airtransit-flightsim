@@ -16,11 +16,16 @@ import {
 import { addAirportParkedAircraft, createAirportWorld, getFictionalTerrainHeight, type AirportWorld } from "./world";
 
 const GROUND_CLEARANCE = 3.59;
-const AIRCRAFT_MODEL_SPAN = 37;
-const MAX_THRUST_NEWTONS = 240_000;
-const AIRCRAFT_MASS_KG = 64_000;
-const MAX_AIRSPEED = 185;
 const METRES_PER_SECOND_TO_KNOTS = 1.943844;
+const AIRCRAFT_PERFORMANCE: Record<AircraftId, {
+  massKg: number;
+  maxThrustN: number;
+  maxAirspeedMps: number;
+  wingSpanM: number;
+}> = {
+  a320: { massKg: 64_000, maxThrustN: 240_000, maxAirspeedMps: 185, wingSpanM: 35.8 },
+  b777: { massKg: 250_000, maxThrustN: 1_020_000, maxAirspeedMps: 270, wingSpanM: 64.8 }
+};
 const METRES_TO_FEET = 3.28084;
 
 type FlightEvent = "takeoff" | "landing";
@@ -197,7 +202,7 @@ export class FlightSimulator {
     this.scene.background = new THREE.Color(0xa9c5d2);
     this.scene.fog = new THREE.Fog(0xa9c5d2, 42000, 250000);
 
-    // A practical near plane and logarithmic depth preserve detail across Jamaica-scale distances.
+    // A practical near plane and logarithmic depth preserve local detail in the continent-scale world.
     this.camera = new THREE.PerspectiveCamera(58, 1, 2, 260000);
     this.camera.position.set(0, 18, 54);
 
