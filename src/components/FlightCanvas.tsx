@@ -5,6 +5,7 @@ import type { AircraftId, LiveryId, StartMode, Telemetry } from "../shared/types
 interface FlightCanvasProps {
   startMode: StartMode;
   aircraftId: AircraftId;
+  airportId: string;
   liveryId: LiveryId;
   onTelemetry: (telemetry: Telemetry) => void;
   onFlightEvent: (event: "takeoff" | "landing", telemetry: Telemetry) => void;
@@ -16,6 +17,7 @@ interface FlightCanvasProps {
 export function FlightCanvas({
   startMode,
   aircraftId,
+  airportId,
   liveryId,
   onTelemetry,
   onFlightEvent,
@@ -31,7 +33,7 @@ export function FlightCanvas({
     let simulator: FlightSimulator | null = null;
     try {
       simulator = new FlightSimulator(
-        canvas, startMode, aircraftId, liveryId, onTelemetry, onFlightEvent, onPauseChange
+        canvas, startMode, aircraftId, airportId, liveryId, onTelemetry, onFlightEvent, onPauseChange
       );
       onReady(simulator);
     } catch (error) {
@@ -43,12 +45,11 @@ export function FlightCanvas({
       onReady(null);
       simulator?.dispose();
     };
-  }, [startMode, aircraftId, liveryId, onTelemetry, onFlightEvent, onReady, onPauseChange, onError]);
+  }, [startMode, aircraftId, airportId, liveryId, onTelemetry, onFlightEvent, onReady, onPauseChange, onError]);
 
   return (
     <>
       <canvas ref={canvasRef} className="flight-canvas" aria-label="Airtransit flight simulator 3D scene" />
-      <div className="imagery-attribution">Satellite imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community</div>
     </>
   );
 }
