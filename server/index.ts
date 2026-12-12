@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AIRPORTS, DEFAULT_AIRPORT_ID, getAirportById, WORLD_CONFIG } from "../src/shared/airports";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
@@ -11,25 +12,7 @@ const dataDir = join(rootDir, "..", ".data");
 const sessionPath = join(dataDir, "session.json");
 const flightsPath = join(dataDir, "flights.jsonl");
 
-const airport = {
-  id: "mkjp",
-  name: "Norman Manley International Airport",
-  icao: "MKJP",
-  city: "Kingston",
-  country: "Jamaica",
-  runway: "12 / 30",
-  runwayLengthM: 2720
-};
-
 const aircraft = {
-<<<<<<< HEAD
-  id: "a320",
-  name: "Airbus A320-200 (Sharklets) · CFM56-5B",
-  model: "Single-aisle twin-engine airliner",
-  cruiseSpeedKt: 447,
-  maxTakeoffMassKg: 78000
-};
-=======
   a320: {
     id: "a320",
     name: "Airbus A320neo",
@@ -45,12 +28,13 @@ const aircraft = {
     maxTakeoffMassKg: 351500
   }
 } as const;
+
 const isAircraftId = (value: unknown): value is keyof typeof aircraft =>
   typeof value === "string" && Object.hasOwn(aircraft, value);
->>>>>>> eb49de4 (newly added boeing777 model and textures, updated FlightSimulator.ts to handle model loading errors, modified server/index.ts to validate aircraft ID, and updated App.tsx to display aircraft options with icons.)
 
 interface SessionRecord {
   callsign: string;
+  airportId: string;
   preferredStart: "gate" | "runway";
   flightsLogged: number;
   lastFlightEvent: string | null;
@@ -70,6 +54,7 @@ interface FlightRecord {
 
 const defaultSession = (): SessionRecord => ({
   callsign: "AIRTRANSIT 01",
+  airportId: DEFAULT_AIRPORT_ID,
   preferredStart: "gate",
   flightsLogged: 0,
   lastFlightEvent: null,
@@ -112,7 +97,14 @@ app.get("/api/health", (_req: Request, res: Response) => {
 });
 
 app.get("/api/config", (_req: Request, res: Response) => {
-  res.json({ airport, aircraft: aircraft.a320, aircraftOptions: Object.values(aircraft), version: "0.1.0" });
+  res.json({
+    airports: AIRPORTS,
+    airport: getAirportById(DEFAULT_AIRPORT_ID),
+    aircraft: aircraft.a320,
+    aircraftOptions: Object.values(aircraft),
+    world: { name: WORLD_CONFIG.name, sizeKm: WORLD_CONFIG.sizeKm },
+    version: "0.2.0"
+  });
 });
 
 app.get("/api/session", (_req: Request, res: Response) => {
@@ -125,10 +117,15 @@ app.put("/api/session", (req: Request, res: Response) => {
     ? req.body.callsign.trim().replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 20)
     : current.callsign;
   const preferredStart = req.body?.preferredStart === "runway" ? "runway" : "gate";
+  const airportId = typeof req.body?.airportId === "string"
+    && AIRPORTS.some((airportOption) => airportOption.id === req.body.airportId)
+    ? req.body.airportId
+    : current.airportId || DEFAULT_AIRPORT_ID;
   const next: SessionRecord = {
     ...current,
     callsign: callsign || "AIRTRANSIT 01",
-    preferredStart
+    preferredStart,
+    airportId
   };
   writeSession(next);
   res.json(next);
@@ -154,7 +151,7 @@ app.post("/api/flights", (req: Request, res: Response) => {
     id: randomUUID(),
     event,
     callsign: session.callsign,
-    airport: airport.icao,
+    airport: getAirportById(session.airportId || DEFAULT_AIRPORT_ID).icao,
     aircraft: aircraft[aircraftId].id,
     speedKt: Math.max(0, Number(req.body?.speedKt) || 0),
     altitudeFt: Math.max(0, Number(req.body?.altitudeFt) || 0),
