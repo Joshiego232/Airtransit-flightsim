@@ -312,7 +312,7 @@ function createTrees(scene: THREE.Object3D) {
   }
 }
 
-function createGrassTufts(scene: THREE.Scene, groundHeight: (x: number, z: number) => number) {
+function createGrassTufts(scene: THREE.Object3D, groundHeight: (x: number, z: number) => number) {
   const blade = new THREE.BufferGeometry();
   blade.setAttribute("position", new THREE.Float32BufferAttribute([
     0, 0, 0, -0.18, 0.04, 0, -0.04, 0.8, 0,
@@ -513,7 +513,7 @@ function createTerminalInterior(scene: THREE.Object3D, airport: AirportConfig) {
   addBox(scene, [0.2, 3.4, 12], [304, 13, -85.7], screen, { cast: false });
 }
 
-function createJetBridge(scene: THREE.Scene, standZ = 0): THREE.Group {
+function createJetBridge(scene: THREE.Object3D, standZ = 0): THREE.Group {
   const bridge = new THREE.Group();
   bridge.position.set(255, 5.2, standZ - 1);
   bridge.rotation.y = Math.PI / 2; // Parked parallel to the terminal until the pilot requests it.
@@ -670,7 +670,7 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
   }
 }
 
-function createSurfaceCarPark(scene: THREE.Scene, centerZ: number) {
+function createSurfaceCarPark(scene: THREE.Object3D, centerZ: number) {
   const asphalt = makeMaterial(0x42494a, 0.96);
   const paint = makeMaterial(0xe4e3d8, 0.92);
   const curb = makeMaterial(0xb1b5ad, 0.9);
@@ -820,7 +820,7 @@ function createAirportLandside(scene: THREE.Object3D) {
   }
 }
 
-function createHangar(scene: THREE.Scene, x: number, z: number, label: string) {
+function createHangar(scene: THREE.Object3D, x: number, z: number, label: string) {
   const wall = makeMaterial(0x9ca7a5, 0.82);
   const roof = makeMaterial(0x536164, 0.72, 0.12);
   const door = makeMaterial(0x667477, 0.75);
@@ -926,6 +926,10 @@ function createAirportFurniture(scene: THREE.Object3D) {
   makeVehicle(350, -170, makeMaterial(0xd1d5d1, 0.68), 1.2, Math.PI);
 }
 
+export function getFictionalTerrainHeight(x: number, z: number): number {
+  return rawFictionalTerrainHeight(x, z);
+}
+
 function rawFictionalTerrainHeight(x: number, z: number): number {
   let landmass = 0;
   for (const airport of AIRPORTS) {
@@ -959,7 +963,7 @@ function fictionalTerrainHeight(x: number, z: number): number {
   return height;
 }
 
-function createGlobalFictionalTerrain(scene: THREE.Scene) {
+function createGlobalFictionalTerrain(scene: THREE.Object3D) {
   const size = WORLD_CONFIG.sizeMetres;
   const geometry = new THREE.PlaneGeometry(size, size, 512, 512);
   geometry.rotateX(-Math.PI / 2);
@@ -1007,7 +1011,7 @@ function createGlobalFictionalTerrain(scene: THREE.Scene) {
   scene.add(oceanSurface);
 }
 
-function addDistantAirport(scene: THREE.Scene, airport: AirportConfig) {
+function addDistantAirport(scene: THREE.Object3D, airport: AirportConfig) {
   const airportRoot = new THREE.Group();
   airportRoot.name = `${airport.name} distant airport marker`;
   airportRoot.position.set(
@@ -1037,7 +1041,7 @@ function addDistantAirport(scene: THREE.Scene, airport: AirportConfig) {
   scene.add(airportRoot);
 }
 
-export function createAirportWorld(scene: THREE.Scene, airport: AirportConfig): AirportWorld {
+export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig): AirportWorld {
   createGlobalFictionalTerrain(scene);
   AIRPORTS.filter((item) => item.id !== airport.id).forEach((item) => addDistantAirport(scene, item));
 
@@ -1172,7 +1176,18 @@ export function createAirportWorld(scene: THREE.Scene, airport: AirportConfig): 
       }
       return fictionalTerrainHeight(x, z);
     },
-    getGroundSurface: (x: number, z: number) => groundSurface(x, z),
+    getGroundSurface: (x: number, z: number) => {
+      for (const candidate of AIRPORTS) {
+        const localX = x - candidate.mapX;
+        const localZ = z - candidate.mapZ;
+        for (let index = 0; index < candidate.runwayCount; index += 1) {
+          if (Math.abs(localX + index * 140) <= 27 && Math.abs(localZ) <= 725) return "runway";
+          if (Math.abs(localX + index * 140) <= 38 && Math.abs(localZ) <= 738) return "pavement";
+        }
+        if (localX >= 75 && localX <= 385 && Math.abs(localZ) <= 230) return "pavement";
+      }
+      return groundSurface(x, z);
+    },
     update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => {
       const target = deployed ? 0 : Math.PI / 2;
       const alpha = 1 - Math.exp(-delta * 0.75);
