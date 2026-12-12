@@ -223,7 +223,7 @@ export default function App() {
               <div className="brand-subtitle">FLIGHT SIMULATOR</div>
             </div>
           </div>
-          <div className="version-label"><span className="status-dot" /> EARLY ACCESS · 0.1.0</div>
+          <div className="version-label"><span className="status-dot" /> EARLY ACCESS · 0.2.0</div>
         </header>
 
         <section className="launch-content">
@@ -343,7 +343,7 @@ export default function App() {
               </button>
               <button className={preferredStart === "runway" ? "start-option selected" : "start-option"} onClick={() => setPreferredStart("runway")}>
                 <span className="option-icon">⌁</span>
-                <span className="option-copy"><strong>Runway</strong><small>Ready for takeoff · runway 12</small></span>
+                <span className="option-copy"><strong>Runway</strong><small>Ready for takeoff · runway {airport.runway.split(" · ")[0]}</small></span>
                 <span className="option-check">{preferredStart === "runway" ? "✓" : ""}</span>
               </button>
             </div>
