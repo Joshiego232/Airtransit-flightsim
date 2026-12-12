@@ -543,12 +543,15 @@ function createJetBridge(scene: THREE.Scene, standZ = 0): THREE.Group {
   return bridge;
 }
 
-function createAirportGround(scene: THREE.Scene, grassTexture: THREE.Texture, asphaltTexture: THREE.Texture) {
+function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture, asphaltTexture: THREE.Texture, airport: AirportConfig) {
   const asphalt = new THREE.MeshStandardMaterial({ map: asphaltTexture, roughness: 0.96, metalness: 0.02 });
   const concrete = makeMaterial(0x777f80, 0.94);
   const runway = addBox(scene, [54, 0.34, 1450], [0, 0.08, 0], asphalt, { cast: false });
   runway.receiveShadow = true;
   addBox(scene, [74, 0.18, 1470], [0, -0.03, 0], makeMaterial(0x5d6362, 1), { cast: false });
+  const white = makeMaterial(0xe8e9df, 0.9);
+  const yellow = makeMaterial(0xe0b83e, 0.92);
+  const black = makeMaterial(0x242b2c, 1);
 
   // Each airport profile adds its own parallel runways to the same metre-scale layout.
   for (let index = 1; index < airport.runwayCount; index += 1) {
@@ -575,9 +578,6 @@ function createAirportGround(scene: THREE.Scene, grassTexture: THREE.Texture, as
       }
     }
   }
-  const white = makeMaterial(0xe8e9df, 0.9);
-  const yellow = makeMaterial(0xe0b83e, 0.92);
-  const black = makeMaterial(0x242b2c, 1);
   for (let z = -645; z <= 645; z += 48) {
     addBox(scene, [1.15, 0.055, 23], [0, 0.28, z], white, { cast: false });
   }
