@@ -627,9 +627,10 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
   addBox(scene, [310, 0.36, 390], [230, 0.15, 0], concrete, { cast: false });
   const apronEdge = makeMaterial(0x565f61, 0.98);
   addBox(scene, [5, 0.16, 390], [77, 0.12, 0], apronEdge, { cast: false });
+  const detailedGateCount = Math.max(5, Math.min(12, airport.gateCount));
   const gateStandZs = Array.from(
-    { length: Math.max(5, Math.min(12, airport.gateCount)) },
-    (_, index, values) => values.length === 1 ? 0 : -112 + (224 * index) / (values.length - 1)
+    { length: detailedGateCount },
+    (_, index) => detailedGateCount === 1 ? 0 : -112 + (224 * index) / (detailedGateCount - 1)
   );
   for (let gate = 0; gate < gateStandZs.length; gate += 1) {
     const z = gateStandZs[gate];
@@ -1154,9 +1155,10 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
   createCity(airportRoot);
   createTrees(airportRoot);
   createGrassTufts(airportRoot, terrainHeight);
+  const detailedGateCount = Math.max(5, Math.min(12, airport.gateCount));
   const gatePositions = Array.from(
-    { length: Math.max(5, Math.min(12, airport.gateCount)) },
-    (_, index, values) => values.length === 1 ? 0 : -112 + (224 * index) / (values.length - 1)
+    { length: detailedGateCount },
+    (_, index) => detailedGateCount === 1 ? 0 : -112 + (224 * index) / (detailedGateCount - 1)
   );
   const bridge = createJetBridge(airportRoot, gatePositions[Math.floor(gatePositions.length / 2)]);
   gatePositions.filter((z) => z !== gatePositions[Math.floor(gatePositions.length / 2)])
