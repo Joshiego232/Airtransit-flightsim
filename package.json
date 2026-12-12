@@ -1,6 +1,6 @@
 {
   "name": "airtransit-flight-sim",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A browser-based flight simulator set in the fictional Aurelia world, with selectable airports and aircraft.",
@@ -19,8 +19,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.172.0",
-    "tsx": "^4.19.2",
-    "geotiff": "^3.0.5"
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
