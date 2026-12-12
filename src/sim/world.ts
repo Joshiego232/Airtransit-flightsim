@@ -971,7 +971,7 @@ function createAirportFurniture(scene: THREE.Object3D) {
 }
 
 export function getFictionalTerrainHeight(x: number, z: number): number {
-  return rawFictionalTerrainHeight(x, z);
+  return fictionalTerrainHeight(x, z);
 }
 
 function rawFictionalTerrainHeight(x: number, z: number): number {
@@ -1000,8 +1000,7 @@ function fictionalTerrainHeight(x: number, z: number): number {
     const distance = Math.hypot(x - airport.mapX, z - airport.mapZ);
     const flatten = 1 - THREE.MathUtils.smoothstep(distance, 1_500, 5_500);
     if (flatten > 0) {
-      const base = rawFictionalTerrainHeight(airport.mapX, airport.mapZ);
-      height = height * (1 - flatten) + base * flatten;
+      height = height * (1 - flatten) + airport.elevationM * flatten;
     }
   }
   return height;
@@ -1060,7 +1059,7 @@ function addDistantAirport(scene: THREE.Object3D, airport: AirportConfig) {
   airportRoot.name = `${airport.name} distant airport marker`;
   airportRoot.position.set(
     airport.mapX,
-    rawFictionalTerrainHeight(airport.mapX, airport.mapZ),
+    airport.elevationM,
     airport.mapZ
   );
   const runwayMaterial = makeMaterial(0x454b4c, 0.96);
@@ -1093,7 +1092,7 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
   airportRoot.name = `${airport.name} detailed airport`;
   airportRoot.position.set(
     airport.mapX,
-    rawFictionalTerrainHeight(airport.mapX, airport.mapZ),
+    airport.elevationM,
     airport.mapZ
   );
 
@@ -1117,7 +1116,9 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
       * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 760, 850));
     const flatten = Math.max(airportFlat, cityFlat);
     const relief = airport.environment === "highland" ? 1.9 : airport.environment === "arid" ? 0.75 : 1.25;
-    return lowHills * relief * (1 - coast) * (1 - flatten) - coast * 7.5;
+    return lowHills * relief * (1 - coast) * (1 - flatten)
+      - airport.elevationM * coast
+      - coast * 7.5;
   };
 
   const groundSurface = (x: number, z: number): "runway" | "pavement" | "grass" => {
@@ -1148,15 +1149,6 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
     if (Math.abs(x) <= 37 && Math.abs(z) <= 735) return 0.06;
     return terrainHeight(x, z);
   };
-
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(4200, 4200),
-    new THREE.MeshStandardMaterial({ color: 0x28667b, roughness: 0.32, metalness: 0.12 })
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = -5.8;
-  water.receiveShadow = true;
-  if (airport.environment === "coastal") airportRoot.add(water);
 
   const terrainDepth = airport.runwayLengthM + 1_700;
   const terrainGeometry = new THREE.PlaneGeometry(
