@@ -1,69 +1,60 @@
 # Airtransit development roadmap
 
-## Milestone 0.1 — Single-airport foundation
+## Milestone 0.1 — Simulator foundation
 
-- One airport: Norman Manley International (MKJP), Kingston.
-- One flyable A320-style aircraft.
-- Gate stand and runway start positions.
-- Procedural ground, grass, trees, a glazed terminal concourse with check-in and waiting areas, five marked stands with passenger bridges, airport entrance and curbside roads, surface and multilevel car parking, maintenance apron and hangars, control tower, city edge and ramp props.
-- Manual passenger-bridge deployment/retraction while parked.
-- Basic flight controls, chase/cinematic camera, HUD and persistent flight-event API.
-- Baseline build verification.
+- Preserve the Airbus A320neo and Boeing 777 as selectable flyable aircraft.
+- Maintain the simplified aerodynamic, ground handling, camera, telemetry and flight-event systems.
+- Keep the passenger bridge user-controlled; it must never move automatically.
+- Establish reproducible typecheck and production-build checks.
 
-## Milestone 0.2 — Visual and handling refinement
+## Milestone 0.2 — Aurelia fictional world
 
-- Profile frame time and memory on Chromebook-class integrated graphics.
-- Improve terrain height transitions, coastal vegetation distribution and ground material detail.
-- Add better runway rubber deposits, seams, drainage, painted wear and stand numbering.
-- Refine terminal interiors, gate equipment, service roads, animated windsocks and airport lighting.
-- Improve aircraft control response, ground friction, lift/drag/stall behaviour and landing feedback.
-- Add optional low/medium/high graphics presets without changing the scene design.
+- Remove Jamaica-specific geography, airport references, map tiles and real-world elevation sources.
+- Create the fictional Aurelia world on a 4,096 × 4,096 km metre-based coordinate system.
+- Add a shared data model for airports, with fictional names/codes, region, world position, scenery profile, runway count, gate count and runway-length metadata.
+- Add a launch-screen airport selector and persist the selected airport with the pilot session.
+- Generate procedural global terrain and ocean; keep high-detail scenery around the selected airport.
+- Define four initial airports: one-, two-, three- and four-runway profiles.
+- Keep other airports visible as simplified distant runway/terminal silhouettes until their detailed scenery is loaded.
 
-## Milestone 0.3 — Airport operations
+## Milestone 0.3 — Airport scale and operations
 
-- More detailed gate/stand definitions and user-requested bridge motion for each supported stand.
-- User-selectable parked aircraft positions and ramp equipment.
-- Ground-service vehicles and traffic with safe, predictable movement.
-- Better taxi guidance and airport signage.
+- Expand airport templates to support regional, international, major-hub and mega-hub footprints.
+- Make runway geometry, taxiway networks, terminal wings, gate stands, apron space and lighting respond to airport profile data.
+- Add multiple terminal piers and scalable gate systems while preserving performance on integrated graphics.
+- Support user-selected gate stands and user-requested jet-bridge motion at supported stands.
+- Add airport signs, taxi routing, ramp traffic and ground-service vehicles with predictable movement.
 
-## Milestone 0.4 — Geographic expansion
+## Milestone 0.4 — Large-world terrain streaming
 
-- Expand the surrounding terrain and city footprint.
-- Add coastline, elevation and road-network detail beyond the initial airport area.
-- Introduce a data-driven scenery/terrain tile system so the world can expand without rebuilding the entire scene.
-- Add a map only after the first airport environment is stable.
+- Replace the current coarse global terrain mesh with streamed 16 km terrain chunks.
+- Introduce distance-based 64/32/16 segment levels of detail and evict chunks outside the active radius.
+- Generate fictional coastlines, mountain systems, valleys, rivers, lakes, forests, plains, deserts and urban regions from procedural seeds.
+- Add deterministic scenery placement and biome-aware vegetation.
+- Profile memory, frame time and load spikes in Chromebook-class browsers.
 
-## Later milestones — More airports and interface work
+## Milestone 0.5 — Airport-to-airport flights
 
-- Add additional airports as independent airport definitions and scenery packages.
-- Introduce airport selection and route planning.
-- Rework the launch, pause, settings and flight-planning UI after the simulation and scenery foundation is dependable.
-- Add aircraft types only after the first aircraft's handling, visuals and performance are reliable.
+- Add a world overview/route planner using only fictional geography.
+- Show airport position, runway count, airport class and estimated route distance.
+- Add a flight-plan flow that selects departure and arrival airports.
+- Spawn and land at the chosen airport using the same global world coordinates.
+- Add basic navigation aids and route-following assistance without replacing manual control.
+
+## Later milestones — Airport content and simulation depth
+
+- Build fully detailed scenery packages for all airports, not just simplified distant markers.
+- Expand each major airport with distinct terminal architecture, cargo areas, hangars, maintenance zones, aprons and city districts.
+- Add more aircraft only after current aircraft handling and visuals remain reliable.
+- Improve lighting, weather, time-of-day, water, vegetation and runway surface detail.
+- Rework the launch, flight-planning, pause and settings screens as the world and airport systems mature.
 
 ## Guardrails
 
-- Preserve the current airport and flight experience while expanding.
-- Avoid large unbounded object counts. Use instancing, LOD and visibility ranges for foliage and city assets.
-- Keep the world usable on integrated graphics and browser-based Chromebook sessions.
-- Airport equipment that is explicitly user-controlled must never move automatically.
-
-
-## Milestone 0.5 — Jamaica island terrain
-
-- Add a near-full-scale 1:1 geographic Jamaica terrain mesh around the existing MKJP airport scene.
-- Stream Copernicus GLO-30 elevation tiles and retain a procedural fallback for offline or blocked requests.
-- Add Jamaica-wide WRA river and seasonal-waterway centerlines.
-- Add population-scaled satellite-style placeholders for 2022 community locations.
-- Add approximate quarry/mining terrain scars from JAMMIA site points.
-- Keep the existing NMIA airport scene and local airport objects unchanged.
-- Do not add island-wide buildings, streets or highways in this terrain-only phase.
-
-
-
-## Milestone 0.6 — Streamed island terrain and imagery
-
-- Replace the dense island-wide terrain mesh with a lightweight overview and active 8 km terrain chunks.
-- Use distance-based 64/32/16 segment terrain levels around the aircraft and evict chunks outside the active region.
-- Increase sampled Copernicus DEM tile resolution while retaining a fallback terrain surface.
-- Add geographically aligned Esri World Imagery textures to nearby chunks with visible attribution and procedural fallback.
-- Keep detailed NMIA scenery separate and untouched by terrain chunk replacement.
+- The simulation world is fictional. Do not reintroduce real-world airport layouts, map tiles, satellite imagery or geographic elevation datasets.
+- Keep airport data separate from rendering code so more fictional airports can be added without hard-coded scene rewrites.
+- Use instancing, LOD and visibility ranges to control object counts.
+- Keep world generation deterministic by airport/world seed.
+- Preserve the A320 and 777, current controls and pilot session/flight log behaviour.
+- Do not trade Chromebook playability for unbounded terrain resolution or airport object counts.
+- Airport equipment explicitly controlled by the pilot must never animate without a user command.
