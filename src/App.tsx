@@ -1,34 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlightCanvas } from "./components/FlightCanvas";
 import { FlightSimulator } from "./sim/FlightSimulator";
+import { AIRPORTS, DEFAULT_AIRPORT_ID } from "./shared/airports";
 import type {
   AircraftConfig,
   AircraftId,
-  AirportConfig,
   LiveryId,
-  PilotSession,
   StartMode,
   Telemetry
 } from "./shared/types";
 
-const fallbackAirport: AirportConfig = {
-  id: "mkjp",
-  name: "Norman Manley International Airport",
-  icao: "MKJP",
-  city: "Kingston",
-  country: "Jamaica",
-  runway: "12 / 30",
-  runwayLengthM: 2720
-};
-
-<<<<<<< HEAD
-const fallbackAircraft: AircraftConfig = {
-  id: "a320",
-  name: "Airbus A320-200 (Sharklets)",
-  model: "Single-aisle twin-engine airliner",
-  cruiseSpeedKt: 447,
-  maxTakeoffMassKg: 78000
-=======
 const aircraftOptions: Record<AircraftId, AircraftConfig> = {
   a320: {
     id: "a320",
@@ -44,7 +25,6 @@ const aircraftOptions: Record<AircraftId, AircraftConfig> = {
     cruiseSpeedKt: 490,
     maxTakeoffMassKg: 351500
   }
->>>>>>> eb49de4 (newly added boeing777 model and textures, updated FlightSimulator.ts to handle model loading errors, modified server/index.ts to validate aircraft ID, and updated App.tsx to display aircraft options with icons.)
 };
 
 const emptyTelemetry: Telemetry = {
@@ -65,7 +45,8 @@ const emptyTelemetry: Telemetry = {
 type ApiStatus = "checking" | "online" | "offline";
 
 export default function App() {
-  const [airport, setAirport] = useState(fallbackAirport);
+  const [selectedAirportId, setSelectedAirportId] = useState(DEFAULT_AIRPORT_ID);
+  const airport = AIRPORTS.find((item) => item.id === selectedAirportId) ?? AIRPORTS[0];
   const [selectedAircraftId, setSelectedAircraftId] = useState<AircraftId>("a320");
   const [selectedLiveryId, setSelectedLiveryId] = useState<LiveryId>("default");
   const [callsign, setCallsign] = useState("AIRTRANSIT 01");
@@ -98,7 +79,9 @@ export default function App() {
       })
     ]).then(([config, session]) => {
       if (!active) return;
-      if (config.airport) setAirport(config.airport);
+      if (session.airportId && AIRPORTS.some((item) => item.id === session.airportId)) {
+        setSelectedAirportId(session.airportId);
+      }
       if (session.callsign) setCallsign(session.callsign);
       if (session.preferredStart === "runway" || session.preferredStart === "gate") {
         setPreferredStart(session.preferredStart);
@@ -129,6 +112,7 @@ export default function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         event,
+        airportId: selectedAirportId,
         aircraft: selectedAircraftId,
         speedKt: current.speedKt,
         altitudeFt: current.altitudeFt
@@ -137,7 +121,7 @@ export default function App() {
       if (!response.ok) throw new Error("Flight log could not be saved");
       if (event === "landing") setFlightsLogged((count) => count + 1);
     }).catch(() => setApiStatus("offline"));
-  }, [selectedAircraftId]);
+  }, [selectedAircraftId, selectedAirportId]);
 
   const startFlight = async () => {
     setErrorMessage("");
@@ -146,7 +130,7 @@ export default function App() {
       const response = await fetch("/api/session", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ callsign, preferredStart })
+        body: JSON.stringify({ callsign, preferredStart, airportId: selectedAirportId })
       });
       if (!response.ok) throw new Error("Session could not be saved");
       setApiStatus("online");
@@ -244,10 +228,34 @@ export default function App() {
 
         <section className="launch-content">
           <div className="eyebrow"><span className="eyebrow-line" /> THE WORLD, FROM THE FLIGHT DECK</div>
-          <h1>Fly the island.<br /><span>Feel the detail.</span></h1>
+          <h1>Explore Aurelia.<br /><span>Own the skies.</span></h1>
           <p className="launch-copy">
-            Choose an aircraft, pick a start position, and fly from a handcrafted coastal airport.
+            Choose a fictional airport anywhere across a vast world, select your aircraft, and take to the skies.
           </p>
+
+          <div className="start-block airport-select-block">
+            <div className="section-label">SELECT AIRPORT · AURELIA</div>
+            <div className="start-options airport-options">
+              {AIRPORTS.map((option) => {
+                const selected = option.id === selectedAirportId;
+                return (
+                  <button
+                    key={option.id}
+                    className={selected ? "start-option selected" : "start-option"}
+                    aria-pressed={selected}
+                    onClick={() => setSelectedAirportId(option.id)}
+                  >
+                    <span className="option-icon airport-option-icon">{option.icao}</span>
+                    <span className="option-copy">
+                      <strong>{option.name}</strong>
+                      <small>{option.airportClass} · {option.runwayCount} runways · {option.gateCount} gates</small>
+                    </span>
+                    <span className="option-check">{selected ? "✓" : ""}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="airport-card">
             <div className="airport-card-top">
@@ -262,7 +270,10 @@ export default function App() {
             <div className="airport-details">
               <div><span>RUNWAY</span><strong>{airport.runway}</strong></div>
               <div><span>LENGTH</span><strong>{airport.runwayLengthM.toLocaleString()} M</strong></div>
-              <div><span>ENVIRONMENT</span><strong>COASTAL / TROPICAL</strong></div>
+              <div><span>RUNWAYS</span><strong>{airport.runwayCount}</strong></div>
+              <div><span>GATES</span><strong>{airport.gateCount}</strong></div>
+              <div><span>AIRPORT TYPE</span><strong>{airport.airportClass.toUpperCase()}</strong></div>
+              <div><span>REGION</span><strong>{airport.region.toUpperCase()}</strong></div>
             </div>
           </div>
 
@@ -365,6 +376,7 @@ export default function App() {
       <FlightCanvas
         startMode={preferredStart}
         aircraftId={selectedAircraftId}
+        airportId={selectedAirportId}
         liveryId={selectedLiveryId}
         onTelemetry={handleTelemetry}
         onFlightEvent={handleFlightEvent}
