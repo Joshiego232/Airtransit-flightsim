@@ -1,17 +1,15 @@
 import * as THREE from "three";
 import { createAircraftModel } from "./aircraft";
-import { createJamaicaWorld } from "./jamaica";
+import { AIRPORTS, WORLD_CONFIG } from "../shared/airports";
+import type { AirportConfig } from "../shared/types";
 
 export interface AirportWorld {
+  root: THREE.Group;
   bridge: THREE.Group;
   bridgeAngle: number;
   getGroundHeight: (x: number, z: number) => number;
-<<<<<<< HEAD
-  update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => void;
-=======
   getGroundSurface: (x: number, z: number) => "runway" | "pavement" | "grass";
-  update: (delta: number, deployed: boolean) => void;
->>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
+  update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => void;
 }
 
 const seeded = (seed: number) => {
@@ -282,7 +280,7 @@ function addPine(parent: THREE.Object3D, x: number, z: number, scale: number) {
   group.add(tiers);
 }
 
-function createTrees(scene: THREE.Scene) {
+function createTrees(scene: THREE.Object3D) {
   const rand = seeded(40291);
   // Wind-shaped palms frame the terminal approach, with a separate broadleaf belt inland.
   for (let i = 0; i < 17; i += 1) {
@@ -356,7 +354,7 @@ function createGrassTufts(scene: THREE.Scene, groundHeight: (x: number, z: numbe
   scene.add(mesh);
 }
 
-function createCity(scene: THREE.Scene) {
+function createCity(scene: THREE.Object3D) {
   const roadMat = makeMaterial(0x30383b, 0.95);
   const lineMat = makeMaterial(0xe3dfc6, 0.9);
   const cityRand = seeded(91743);
@@ -394,7 +392,7 @@ function createCity(scene: THREE.Scene) {
   }
 }
 
-function createTerminal(scene: THREE.Scene) {
+function createTerminal(scene: THREE.Object3D, airport: AirportConfig) {
   const concrete = makeMaterial(0x9ba3a2, 0.85);
   const wall = makeMaterial(0xb7c3c2, 0.55);
   const glass = new THREE.MeshStandardMaterial({
@@ -433,7 +431,7 @@ function createTerminal(scene: THREE.Scene) {
   for (let i = 0; i < 10; i += 1) {
     addBox(scene, [1.2, 10, 1.2], [238 + i * 12.2, 5.2, 110], trim);
   }
-  const signTex = makeTextTexture("NORMAN MANLEY  •  KINGSTON", 1024, 180, "#e9f0ec");
+  const signTex = makeTextTexture(`${airport.name.toUpperCase()} • ${airport.region.toUpperCase()}`, 1024, 180, "#e9f0ec");
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(78, 13), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide }));
   sign.position.set(293, 17, -90.8);
   scene.add(sign);
@@ -462,7 +460,7 @@ function createTerminal(scene: THREE.Scene) {
   addBox(scene, [18, 1.2, 3], [260, 0.8, -186], makeMaterial(0xeee9d4, 0.8), { cast: false });
 }
 
-function createTerminalInterior(scene: THREE.Scene) {
+function createTerminalInterior(scene: THREE.Object3D, airport: AirportConfig) {
   const seat = makeMaterial(0x24616a, 0.72);
   const counter = makeMaterial(0xd0d5d1, 0.5);
   const screen = makeMaterial(0x152b33, 0.3, 0.16);
@@ -496,8 +494,9 @@ function createTerminalInterior(scene: THREE.Scene) {
     addBox(scene, [0.5, 2.1, 2.8], [326.2, 2.6, z], screen);
     addBox(scene, [0.15, 1.2, 1.8], [325.9, 2.65, z], screenGlow, { cast: false });
   }
-  for (let i = 0; i < 5; i += 1) {
-    const z = -72 + i * 36;
+  const terminalGateCount = Math.max(5, Math.min(12, airport.gateCount));
+  for (let i = 0; i < terminalGateCount; i += 1) {
+    const z = terminalGateCount === 1 ? 0 : -72 + (144 * i) / (terminalGateCount - 1);
     addBox(scene, [7, 1.3, 5], [245, 1, z], counter);
     addBox(scene, [1.8, 3.2, 8], [251, 8.5, z], screen);
     const gateTexture = makeTextTexture(String(i + 1).padStart(2, "0"), 256, 180, "#f5d875");
@@ -550,6 +549,32 @@ function createAirportGround(scene: THREE.Scene, grassTexture: THREE.Texture, as
   const runway = addBox(scene, [54, 0.34, 1450], [0, 0.08, 0], asphalt, { cast: false });
   runway.receiveShadow = true;
   addBox(scene, [74, 0.18, 1470], [0, -0.03, 0], makeMaterial(0x5d6362, 1), { cast: false });
+
+  // Each airport profile adds its own parallel runways to the same metre-scale layout.
+  for (let index = 1; index < airport.runwayCount; index += 1) {
+    const runwayX = -140 * index;
+    addBox(scene, [74, 0.18, 1470], [runwayX, -0.03, 0], makeMaterial(0x5d6362, 1), { cast: false });
+    const secondary = addBox(scene, [54, 0.34, 1450], [runwayX, 0.08, 0], asphalt, { cast: false });
+    secondary.receiveShadow = true;
+    const markings = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 0.055, 23), white, 28);
+    const markingDummy = new THREE.Object3D();
+    for (let mark = 0; mark < 28; mark += 1) {
+      markingDummy.position.set(runwayX, 0.28, -645 + mark * 48);
+      markingDummy.updateMatrix();
+      markings.setMatrixAt(mark, markingDummy.matrix);
+    }
+    markings.instanceMatrix.needsUpdate = true;
+    scene.add(markings);
+    for (const side of [-1, 1]) {
+      for (let z = -650; z <= 650; z += 48) {
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshStandardMaterial({
+          color: 0xffe2a6, emissive: 0xffb84e, emissiveIntensity: 2.1
+        }));
+        lamp.position.set(runwayX + side * 29, 0.6, z);
+        scene.add(lamp);
+      }
+    }
+  }
   const white = makeMaterial(0xe8e9df, 0.9);
   const yellow = makeMaterial(0xe0b83e, 0.92);
   const black = makeMaterial(0x242b2c, 1);
@@ -602,7 +627,10 @@ function createAirportGround(scene: THREE.Scene, grassTexture: THREE.Texture, as
   addBox(scene, [310, 0.36, 390], [230, 0.15, 0], concrete, { cast: false });
   const apronEdge = makeMaterial(0x565f61, 0.98);
   addBox(scene, [5, 0.16, 390], [77, 0.12, 0], apronEdge, { cast: false });
-  const gateStandZs = [-112, -56, 0, 56, 112];
+  const gateStandZs = Array.from(
+    { length: Math.max(5, Math.min(12, airport.gateCount)) },
+    (_, index, values) => values.length === 1 ? 0 : -112 + (224 * index) / (values.length - 1)
+  );
   for (let gate = 0; gate < gateStandZs.length; gate += 1) {
     const z = gateStandZs[gate];
     addBox(scene, [72, 0.06, 0.8], [199, 0.38, z + 24], yellow, { cast: false });
@@ -704,7 +732,7 @@ function createSurfaceCarPark(scene: THREE.Scene, centerZ: number) {
   }
 }
 
-function createParkingGarage(scene: THREE.Scene) {
+function createParkingGarage(scene: THREE.Object3D) {
   const concrete = makeMaterial(0x929b99, 0.78);
   const deck = makeMaterial(0x697274, 0.94);
   const rail = makeMaterial(0xc5c9c4, 0.55, 0.18);
@@ -733,7 +761,7 @@ function createParkingGarage(scene: THREE.Scene) {
   scene.add(sign);
 }
 
-function createAirportLandside(scene: THREE.Scene) {
+function createAirportLandside(scene: THREE.Object3D) {
   const road = makeMaterial(0x30383b, 0.96);
   const laneMark = makeMaterial(0xe5e2d5, 0.9);
   const curb = makeMaterial(0xb1b5ad, 0.9);
@@ -821,7 +849,7 @@ function createHangar(scene: THREE.Scene, x: number, z: number, label: string) {
   scene.add(sign);
 }
 
-function createMaintenanceApron(scene: THREE.Scene) {
+function createMaintenanceApron(scene: THREE.Object3D) {
   const concrete = makeMaterial(0x777f80, 0.94);
   const yellow = makeMaterial(0xe0b83e, 0.92);
   const white = makeMaterial(0xe8e9df, 0.9);
@@ -842,7 +870,7 @@ function createMaintenanceApron(scene: THREE.Scene) {
   createHangar(scene, 355, 370, "HANGAR 02");
 }
 
-function createAirportFurniture(scene: THREE.Scene) {
+function createAirportFurniture(scene: THREE.Object3D) {
   const pole = makeMaterial(0x4b5658, 0.55, 0.36);
   const glow = new THREE.MeshStandardMaterial({ color: 0xffe4af, emissive: 0xffd08a, emissiveIntensity: 2.8 });
   for (const z of [-155, -65, 65, 155]) {
@@ -898,38 +926,169 @@ function createAirportFurniture(scene: THREE.Scene) {
   makeVehicle(350, -170, makeMaterial(0xd1d5d1, 0.68), 1.2, Math.PI);
 }
 
-export function createAirportWorld(scene: THREE.Scene): AirportWorld {
+function rawFictionalTerrainHeight(x: number, z: number): number {
+  let landmass = 0;
+  for (const airport of AIRPORTS) {
+    const dx = (x - airport.mapX) / 690_000;
+    const dz = (z - airport.mapZ) / 560_000;
+    landmass = Math.max(landmass, 1 - Math.sqrt(dx * dx + dz * dz));
+  }
+
+  const ridge = Math.sin(x * 0.000019 + Math.cos(z * 0.000011) * 1.8)
+    * Math.cos(z * 0.000016 - Math.sin(x * 0.000008) * 1.4);
+  const detail = Math.sin((x + z) * 0.000043) * 0.45
+    + Math.cos((x - z) * 0.000031) * 0.35;
+  if (landmass > 0.12) {
+    const continentalRise = Math.pow(THREE.MathUtils.clamp((landmass - 0.12) / 0.88, 0, 1), 0.82);
+    return 90 + continentalRise * 1750 + ridge * 250 + detail * 45;
+  }
+  return -2700 + landmass * 260 + ridge * 22;
+}
+
+function fictionalTerrainHeight(x: number, z: number): number {
+  const raw = rawFictionalTerrainHeight(x, z);
+  let height = raw;
+  for (const airport of AIRPORTS) {
+    const distance = Math.hypot(x - airport.mapX, z - airport.mapZ);
+    const flatten = 1 - THREE.MathUtils.smoothstep(distance, 1_500, 5_500);
+    if (flatten > 0) {
+      const base = rawFictionalTerrainHeight(airport.mapX, airport.mapZ);
+      height = height * (1 - flatten) + base * flatten;
+    }
+  }
+  return height;
+}
+
+function createGlobalFictionalTerrain(scene: THREE.Scene) {
+  const size = WORLD_CONFIG.sizeMetres;
+  const geometry = new THREE.PlaneGeometry(size, size, 512, 512);
+  geometry.rotateX(-Math.PI / 2);
+  const positions = geometry.attributes.position as THREE.BufferAttribute;
+  const colours = new Float32Array(positions.count * 3);
+  const ocean = new THREE.Color(0x315f72);
+  const lowland = new THREE.Color(0x6e8a57);
+  const upland = new THREE.Color(0x8e8a69);
+  const mountain = new THREE.Color(0x9d9a91);
+
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index);
+    const z = positions.getZ(index);
+    const height = fictionalTerrainHeight(x, z);
+    positions.setY(index, height);
+    const colour = height < 0
+      ? ocean
+      : height > 1_300
+        ? mountain
+        : height > 650
+          ? upland
+          : lowland;
+    colours[index * 3] = colour.r;
+    colours[index * 3 + 1] = colour.g;
+    colours[index * 3 + 2] = colour.b;
+  }
+
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
+  const terrain = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1 })
+  );
+  terrain.name = "Aurelia procedural continent terrain";
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+
+  const oceanSurface = new THREE.Mesh(
+    new THREE.PlaneGeometry(size * 1.05, size * 1.05),
+    new THREE.MeshStandardMaterial({ color: 0x28677e, roughness: 0.38, metalness: 0.08 })
+  );
+  oceanSurface.rotation.x = -Math.PI / 2;
+  oceanSurface.position.y = 0;
+  oceanSurface.name = "Aurelia ocean";
+  scene.add(oceanSurface);
+}
+
+function addDistantAirport(scene: THREE.Scene, airport: AirportConfig) {
+  const airportRoot = new THREE.Group();
+  airportRoot.name = `${airport.name} distant airport marker`;
+  airportRoot.position.set(
+    airport.mapX,
+    rawFictionalTerrainHeight(airport.mapX, airport.mapZ),
+    airport.mapZ
+  );
+  const runwayMaterial = makeMaterial(0x454b4c, 0.96);
+  const terminalMaterial = makeMaterial(0x9ba9a8, 0.78);
+  for (let runwayIndex = 0; runwayIndex < airport.runwayCount; runwayIndex += 1) {
+    const x = -140 * runwayIndex;
+    addBox(airportRoot, [58, 0.34, Math.max(1_450, airport.runwayLengthM * 0.58)], [x, 0.18, 0], runwayMaterial, { cast: false });
+    for (let end of [-1, 1]) {
+      addBox(airportRoot, [2.2, 0.05, 45], [x - 24, 0.38, end * 640], makeMaterial(0xe7e9df, 0.85), { cast: false });
+      addBox(airportRoot, [2.2, 0.05, 45], [x + 24, 0.38, end * 640], makeMaterial(0xe7e9df, 0.85), { cast: false });
+    }
+  }
+  addBox(airportRoot, [190, 18, 56], [205, 9, 0], terminalMaterial);
+  addBox(airportRoot, [196, 2.2, 62], [205, 19, 0], makeMaterial(0x45545a, 0.58, 0.12));
+  const label = makeTextTexture(airport.icao, 256, 128, "#f4e3a8");
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(46, 20),
+    new THREE.MeshBasicMaterial({ map: label, transparent: true, side: THREE.DoubleSide })
+  );
+  sign.position.set(205, 29, -29);
+  airportRoot.add(sign);
+  scene.add(airportRoot);
+}
+
+export function createAirportWorld(scene: THREE.Scene, airport: AirportConfig): AirportWorld {
+  createGlobalFictionalTerrain(scene);
+  AIRPORTS.filter((item) => item.id !== airport.id).forEach((item) => addDistantAirport(scene, item));
+
+  const airportRoot = new THREE.Group();
+  airportRoot.name = `${airport.name} detailed airport`;
+  airportRoot.position.set(
+    airport.mapX,
+    rawFictionalTerrainHeight(airport.mapX, airport.mapZ),
+    airport.mapZ
+  );
+
   const grassTexture = makeNoiseTexture("grass");
   const asphaltTexture = makeNoiseTexture("asphalt");
   const terrainHeight = (x: number, z: number) => {
-    const nx = x / 900;
-    const nz = z / 1050;
-    const distance = Math.sqrt(nx * nx + nz * nz);
-    const coast = THREE.MathUtils.smoothstep(distance, 0.78, 1.02);
-    const lowHills = Math.sin(x * 0.008) * 1.8 + Math.cos(z * 0.006) * 1.4 + Math.sin((x + z) * 0.004) * 1.1;
-    // Keep pavement, terminal aprons and the small city district level with their foundations.
-    const airportFlat = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 520, 650)) * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 740, 850));
-    const cityFlat = THREE.MathUtils.smoothstep(Math.abs(x), 440, 500) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 780, 860)) * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 760, 850));
-    const flatten = Math.max(airportFlat, cityFlat);
-    return lowHills * (1 - coast) * (1 - flatten) - coast * 7.5;
+    const lowHills = Math.sin((x + airport.seed) * 0.008) * 1.8
+      + Math.cos((z - airport.seed) * 0.006) * 1.4
+      + Math.sin((x + z + airport.seed) * 0.004) * 1.1;
+    if (airport.environment === "coastal") {
+      const distance = Math.sqrt((x / 900) ** 2 + (z / 1050) ** 2);
+      const coast = THREE.MathUtils.smoothstep(distance, 0.78, 1.02);
+      const airportFlat = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 520, 650))
+        * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 740, 850));
+      return lowHills * (1 - coast) * (1 - airportFlat) - coast * 7.5;
+    }
+    const relief = airport.environment === "highland" ? 1.9 : airport.environment === "arid" ? 0.75 : 1.25;
+    const airportFlat = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 520, 650))
+      * (1 - THREE.MathUtils.smoothstep(Math.abs(z), 740, 850));
+    return lowHills * relief * (1 - airportFlat);
   };
-<<<<<<< HEAD
-  const jamaicaWorld = createJamaicaWorld(scene, terrainHeight);
 
-=======
   const groundSurface = (x: number, z: number): "runway" | "pavement" | "grass" => {
-    if (Math.abs(x) <= 27 && Math.abs(z) <= 725) return "runway";
-    if (Math.abs(x) <= 37 && Math.abs(z) <= 735) return "pavement";
-    if (x >= 75 && x <= 385 && Math.abs(z) <= 195) return "pavement";
-    if (Math.abs(x - 78) <= 12.5 && Math.abs(z) <= 555) return "pavement";
+    const localX = x - airport.mapX;
+    const localZ = z - airport.mapZ;
+    for (let index = 0; index < airport.runwayCount; index += 1) {
+      if (Math.abs(localX + index * 140) <= 27 && Math.abs(localZ) <= 725) return "runway";
+      if (Math.abs(localX + index * 140) <= 38 && Math.abs(localZ) <= 738) return "pavement";
+    }
+    if (localX >= 75 && localX <= 385 && Math.abs(localZ) <= 195) return "pavement";
+    if (Math.abs(localX - 78) <= 12.5 && Math.abs(localZ) <= 555) return "pavement";
     if ([-330, -70, 210].some((connectorZ) =>
-      Math.abs(z - connectorZ) <= 10 && x >= 52.5 && x <= 77.5
+      Math.abs(localZ - connectorZ) <= 10 && localX >= 52.5 && localX <= 77.5
     )) return "pavement";
     return "grass";
   };
-  const groundHeight = (x: number, z: number) => {
+
+  const localGroundHeight = (x: number, z: number) => {
+    for (let index = 0; index < airport.runwayCount; index += 1) {
+      const runwayX = -140 * index;
+      if (Math.abs(x - runwayX) <= 27 && Math.abs(z) <= 725) return 0.25;
+    }
     if (x >= 75 && x <= 385 && Math.abs(z) <= 195) return 0.33;
-    if (Math.abs(x) <= 27 && Math.abs(z) <= 725) return 0.25;
     if (Math.abs(x - 78) <= 12.5 && Math.abs(z) <= 555) return 0.27;
     if ([-330, -70, 210].some((connectorZ) =>
       Math.abs(z - connectorZ) <= 10 && x >= 52.5 && x <= 77.5
@@ -937,7 +1096,7 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
     if (Math.abs(x) <= 37 && Math.abs(z) <= 735) return 0.06;
     return terrainHeight(x, z);
   };
->>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
+
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(4200, 4200),
     new THREE.MeshStandardMaterial({ color: 0x28667b, roughness: 0.32, metalness: 0.12 })
@@ -945,69 +1104,87 @@ export function createAirportWorld(scene: THREE.Scene): AirportWorld {
   water.rotation.x = -Math.PI / 2;
   water.position.y = -5.8;
   water.receiveShadow = true;
-  scene.add(water);
+  if (airport.environment === "coastal") airportRoot.add(water);
 
   const terrainGeometry = new THREE.PlaneGeometry(1800, 2100, 180, 210);
   terrainGeometry.rotateX(-Math.PI / 2);
-  const pos = terrainGeometry.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(pos.count * 3);
-  const grassColor = new THREE.Color(0x9bb17b);
-  const dryColor = new THREE.Color(0xc1ad82);
-  const lushColor = new THREE.Color(0x7e9a61);
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const h = terrainHeight(x, z);
-    pos.setY(i, h);
+  const positions = terrainGeometry.attributes.position as THREE.BufferAttribute;
+  const colours = new Float32Array(positions.count * 3);
+  const grassColour = new THREE.Color(airport.environment === "arid" ? 0xa99a72 : 0x9bb17b);
+  const dryColour = new THREE.Color(0xc1ad82);
+  const lushColour = new THREE.Color(airport.environment === "highland" ? 0x718c65 : 0x7e9a61);
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index);
+    const z = positions.getZ(index);
+    const height = terrainHeight(x, z);
+    positions.setY(index, height);
     const distance = Math.sqrt((x / 900) ** 2 + (z / 1050) ** 2);
-    const color = distance > 0.89 ? dryColor : distance < 0.5 ? lushColor : grassColor;
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
+    const colour = airport.environment === "coastal" && distance > 0.89
+      ? dryColour
+      : distance < 0.5 ? lushColour : grassColour;
+    colours[index * 3] = colour.r;
+    colours[index * 3 + 1] = colour.g;
+    colours[index * 3 + 2] = colour.b;
   }
-  terrainGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  terrainGeometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   terrainGeometry.computeVertexNormals();
   const terrain = new THREE.Mesh(
     terrainGeometry,
-    new THREE.MeshStandardMaterial({ map: grassTexture, bumpMap: grassTexture, bumpScale: 0.045, roughness: 1, vertexColors: true })
+    new THREE.MeshStandardMaterial({
+      map: grassTexture,
+      bumpMap: grassTexture,
+      bumpScale: 0.045,
+      roughness: 1,
+      vertexColors: true
+    })
   );
   terrain.receiveShadow = true;
-  scene.add(terrain);
+  airportRoot.add(terrain);
 
-  createAirportGround(scene, grassTexture, asphaltTexture);
-  createTerminal(scene);
-  createTerminalInterior(scene);
-  createAirportLandside(scene);
-  createMaintenanceApron(scene);
-  createAirportFurniture(scene);
-  createCity(scene);
-  createTrees(scene);
-  createGrassTufts(scene, terrainHeight);
-  const bridge = createJetBridge(scene);
-  for (const standZ of [-112, -56, 56, 112]) {
-    createJetBridge(scene, standZ);
-  }
+  createAirportGround(airportRoot, grassTexture, asphaltTexture, airport);
+  createTerminal(airportRoot, airport);
+  createTerminalInterior(airportRoot, airport);
+  createAirportLandside(airportRoot);
+  createMaintenanceApron(airportRoot);
+  createAirportFurniture(airportRoot);
+  createCity(airportRoot);
+  createTrees(airportRoot);
+  createGrassTufts(airportRoot, terrainHeight);
+  const gatePositions = Array.from(
+    { length: Math.max(5, Math.min(12, airport.gateCount)) },
+    (_, index, values) => values.length === 1 ? 0 : -112 + (224 * index) / (values.length - 1)
+  );
+  const bridge = createJetBridge(airportRoot, gatePositions[Math.floor(gatePositions.length / 2)]);
+  gatePositions.filter((z) => z !== gatePositions[Math.floor(gatePositions.length / 2)])
+    .forEach((z) => createJetBridge(airportRoot, z));
+
+  scene.add(airportRoot);
+
   return {
+    root: airportRoot,
     bridge,
     bridgeAngle: Math.PI / 2,
-<<<<<<< HEAD
-    getGroundHeight: jamaicaWorld.getGroundHeight,
+    getGroundHeight: (x: number, z: number) => {
+      const localX = x - airport.mapX;
+      const localZ = z - airport.mapZ;
+      if (Math.abs(localX) <= 1_100 && Math.abs(localZ) <= 1_200) {
+        return airportRoot.position.y + localGroundHeight(localX, localZ);
+      }
+      return fictionalTerrainHeight(x, z);
+    },
+    getGroundSurface: (x: number, z: number) => groundSurface(x, z),
     update: (delta: number, deployed: boolean, aircraftX: number, aircraftZ: number) => {
-      jamaicaWorld.update(aircraftX, aircraftZ);
-=======
-    getGroundHeight: groundHeight,
-    getGroundSurface: groundSurface,
-    update: (delta: number, deployed: boolean) => {
->>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
       const target = deployed ? 0 : Math.PI / 2;
-      // The telescopic bridge rotates only after a user command.
       const alpha = 1 - Math.exp(-delta * 0.75);
       bridge.rotation.y += (target - bridge.rotation.y) * alpha;
+      // Airport coordinates are world coordinates; the active terrain and airport root stay aligned.
+      void aircraftX;
+      void aircraftZ;
     }
   };
 }
 
-export function addAirportParkedAircraft(scene: THREE.Scene) {
+export function addAirportParkedAircraft(scene: THREE.Object3D) {
   const first = createAircraftModel(0x1c6775);
   first.position.set(185, 3.18, -112);
   first.rotation.y = Math.PI * 0.5;
