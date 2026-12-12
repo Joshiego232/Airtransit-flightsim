@@ -1099,6 +1099,7 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
   const grassTexture = makeNoiseTexture("grass");
   const asphaltTexture = makeNoiseTexture("asphalt");
   const runwayHalfLength = airport.runwayLengthM / 2;
+  const taxiwayHalfLength = Math.max(525, (airport.runwayLengthM * 0.86) / 2);
   const terrainHalfDepth = runwayHalfLength + 850;
   const terrainHalfWidth = 1_100 + airport.runwayCount * 25;
   const terrainHeight = (x: number, z: number) => {
@@ -1129,7 +1130,7 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
       if (Math.abs(localX + index * 140) <= 38 && Math.abs(localZ) <= runwayHalfLength + 10) return "pavement";
     }
     if (localX >= 75 && localX <= 385 && Math.abs(localZ) <= 195) return "pavement";
-    if (Math.abs(localX - 78) <= 12.5 && Math.abs(localZ) <= 555) return "pavement";
+    if (Math.abs(localX - 78) <= 12.5 && Math.abs(localZ) <= taxiwayHalfLength) return "pavement";
     if ([-330, -70, 210].some((connectorZ) =>
       Math.abs(localZ - connectorZ) <= 10 && localX >= 52.5 && localX <= 77.5
     )) return "pavement";
@@ -1142,7 +1143,7 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
       if (Math.abs(x - runwayX) <= 27 && Math.abs(z) <= runwayHalfLength) return 0.25;
     }
     if (x >= 75 && x <= 385 && Math.abs(z) <= 195) return 0.33;
-    if (Math.abs(x - 78) <= 12.5 && Math.abs(z) <= 555) return 0.27;
+    if (Math.abs(x - 78) <= 12.5 && Math.abs(z) <= taxiwayHalfLength) return 0.27;
     if ([-330, -70, 210].some((connectorZ) =>
       Math.abs(z - connectorZ) <= 10 && x >= 52.5 && x <= 77.5
     )) return 0.23;
@@ -1239,6 +1240,7 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
           if (Math.abs(localX + index * 140) <= 38 && Math.abs(localZ) <= candidate.runwayLengthM / 2 + 10) return "pavement";
         }
         if (localX >= 75 && localX <= 385 && Math.abs(localZ) <= 230) return "pavement";
+        if (Math.abs(localX - 78) <= 12.5 && Math.abs(localZ) <= Math.max(525, candidate.runwayLengthM * 0.43)) return "pavement";
       }
       return groundSurface(x, z);
     },
