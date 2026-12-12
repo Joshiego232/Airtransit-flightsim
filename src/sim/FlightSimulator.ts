@@ -200,10 +200,10 @@ export class FlightSimulator {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xa9c5d2);
-    this.scene.fog = new THREE.Fog(0xa9c5d2, 42000, 250000);
+    this.scene.fog = new THREE.Fog(0xa9c5d2, 250_000, 1_850_000);
 
     // A practical near plane and logarithmic depth preserve local detail in the continent-scale world.
-    this.camera = new THREE.PerspectiveCamera(58, 1, 2, 260000);
+    this.camera = new THREE.PerspectiveCamera(58, 1, 2, 2_100_000);
     this.camera.position.set(0, 18, 54);
 
     this.addLighting(this.airport);
