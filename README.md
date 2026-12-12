@@ -14,12 +14,12 @@ Airtransit is a browser-based flight simulator set in **Aurelia**, a fictional w
 
 | Airport | Code | Type | Runways | Gates | Longest runway |
 |---|---|---|---:|---:|---:|
-| Aurelia Crownport International | AUCP | Mega hub | 4 | 12 | 4,200 m |
-| Silverstrand International | AUSI | Major hub | 3 | 10 | 3,600 m |
-| Northwind Regional Airport | AUNW | International | 2 | 8 | 3,100 m |
-| Meridian Fields Regional | AUMF | Regional | 1 | 6 | 2,450 m |
+| Aurelia Crownport International | AUCP | Mega hub | 4 | 72 | 4,200 m |
+| Silverstrand International | AUSI | Major hub | 3 | 42 | 3,600 m |
+| Northwind Regional Airport | AUNW | International | 2 | 24 | 3,100 m |
+| Meridian Fields Regional | AUMF | Regional | 1 | 8 | 2,450 m |
 
-Airport definitions live in `src/shared/airports.ts`. They include world position, airport class, environment profile, runway/gate metadata and a deterministic scenery seed. Runway and terminal layouts are generated from the selected airport definition.
+Airport definitions live in `src/shared/airports.ts`. They include world position, configured elevation, airport class, environment profile, runway/gate metadata and a deterministic scenery seed. Runway lengths, parallel runway count, apron depth, terminal/concourse length and gate-stand capacity are generated from the selected airport definition. Repeated gate markings and terminal counters use instanced meshes to limit draw calls.
 
 ## Aircraft and flight systems
 
