@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { AircraftId, FlightLogEntry, LiveryId, StartMode, Telemetry } from "../shared/types";
+import type { AircraftId, AirportConfig, FlightLogEntry, LiveryId, StartMode, Telemetry } from "../shared/types";
+import { getAirportById } from "../shared/airports";
 import {
   createAirbusA320LandingGear,
   type AirbusA320LandingGear
@@ -12,11 +13,8 @@ import {
   calculateStallSpeed,
   getPitchInput
 } from "./flightDynamics";
-import { addAirportParkedAircraft, createAirportWorld, type AirportWorld } from "./world";
+import { addAirportParkedAircraft, createAirportWorld, getFictionalTerrainHeight, type AirportWorld } from "./world";
 
-<<<<<<< HEAD
-const GROUND_CLEARANCE = 3.76;
-=======
 const GROUND_CLEARANCE = 3.59;
 const AIRCRAFT_MODEL_SPAN = 37;
 const MAX_THRUST_NEWTONS = 240_000;
@@ -120,6 +118,7 @@ export class FlightSimulator {
   private readonly startMode: StartMode;
   private readonly aircraftId: AircraftId;
   private readonly liveryId: LiveryId;
+  private readonly airport: AirportConfig;
   private readonly onTelemetry: (telemetry: Telemetry) => void;
   private readonly onFlightEvent: (event: FlightEvent, telemetry: Telemetry) => void;
   private readonly onPauseChange: (paused: boolean) => void;
@@ -162,6 +161,7 @@ export class FlightSimulator {
     canvas: HTMLCanvasElement,
     startMode: StartMode,
     aircraftId: AircraftId,
+    airportId: string,
     liveryId: LiveryId,
     onTelemetry: (telemetry: Telemetry) => void,
     onFlightEvent: (event: FlightEvent, telemetry: Telemetry) => void,
@@ -170,6 +170,7 @@ export class FlightSimulator {
     this.canvas = canvas;
     this.startMode = startMode;
     this.aircraftId = aircraftId;
+    this.airport = getAirportById(airportId);
     this.liveryId = liveryId;
     this.onTelemetry = onTelemetry;
     this.onFlightEvent = onFlightEvent;
@@ -200,18 +201,18 @@ export class FlightSimulator {
     this.camera = new THREE.PerspectiveCamera(58, 1, 2, 260000);
     this.camera.position.set(0, 18, 54);
 
-    this.addLighting();
-    this.world = createAirportWorld(this.scene);
-    addAirportParkedAircraft(this.scene);
+    this.addLighting(this.airport);
+    this.world = createAirportWorld(this.scene, this.airport);
+    addAirportParkedAircraft(this.world.root);
     this.aircraft = new THREE.Group();
     this.aircraft.name = aircraftId === "a320" ? "A320neo" : "Boeing 777";
     this.scene.add(this.aircraft);
     this.loadAircraftModel();
 
     if (startMode === "gate") {
-      this.position.set(190, GROUND_CLEARANCE, 0);
+      this.position.set(this.airport.mapX + 190, GROUND_CLEARANCE, this.airport.mapZ);
     } else {
-      this.position.set(0, GROUND_CLEARANCE, 565);
+      this.position.set(this.airport.mapX, GROUND_CLEARANCE, this.airport.mapZ + 565);
     }
     this.position.y = this.world.getGroundHeight(this.position.x, this.position.z) + GROUND_CLEARANCE;
     this.aircraft.position.copy(this.position);
@@ -234,12 +235,15 @@ export class FlightSimulator {
     this.onTelemetry(this.getTelemetry());
   }
 
-  private addLighting() {
+  private addLighting(airport: AirportConfig) {
+    const airportElevation = getFictionalTerrainHeight(airport.mapX, airport.mapZ);
     const hemisphere = new THREE.HemisphereLight(0xc7e0ef, 0x56634b, 1.45);
     this.scene.add(hemisphere);
 
     const sun = new THREE.DirectionalLight(0xffe4be, 2.55);
-    sun.position.set(-330, 420, -260);
+    sun.position.set(airport.mapX - 330, airportElevation + 420, airport.mapZ - 260);
+    sun.target.position.set(airport.mapX, airportElevation, airport.mapZ);
+    this.scene.add(sun.target);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -580;
@@ -254,7 +258,7 @@ export class FlightSimulator {
     this.scene.add(sun);
 
     const skyFill = new THREE.DirectionalLight(0x9bc7e4, 0.42);
-    skyFill.position.set(400, 140, 350);
+    skyFill.position.set(airport.mapX + 400, airportElevation + 140, airport.mapZ + 350);
     this.scene.add(skyFill);
 
     const ambient = new THREE.AmbientLight(0x52626b, 0.16);
@@ -511,9 +515,6 @@ export class FlightSimulator {
     }
 
     this.aircraft.position.copy(this.position);
-<<<<<<< HEAD
-    this.world.update(dt, this.bridgeDeployed, this.position.x, this.position.z);
-=======
     const gearTarget = this.gearDown ? 1 : 0;
     this.gearExtension = THREE.MathUtils.clamp(
       this.gearExtension + Math.sign(gearTarget - this.gearExtension) * dt
@@ -526,8 +527,7 @@ export class FlightSimulator {
       this.landingGearVisual.setPitch(this.pitch);
     }
     this.landingGearVisual?.spinWheels(this.onGround ? (this.speed * dt) / 0.55 : 0);
-    this.world.update(dt, this.bridgeDeployed);
->>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
+    this.world.update(dt, this.bridgeDeployed, this.position.x, this.position.z);
     this.updateCamera(dt);
 
     this.telemetryElapsed += dt;
@@ -606,28 +606,6 @@ export class FlightSimulator {
 
   private updateCamera(delta: number) {
     const up = new THREE.Vector3(0, 1, 0);
-<<<<<<< HEAD
-    const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, this.yaw);
-    const backward = this.forward.clone().multiplyScalar(-1);
-    // At the airport, look out over the landscape instead of aiming down into the runway.
-    // Once airborne, return to the closer chase framing used for normal flight.
-    const groundSceneryView = this.onGround;
-    if (this.cameraMode === "chase") {
-      this.cameraDesired.copy(this.position)
-        .addScaledVector(backward, groundSceneryView ? 70 : 34)
-        .addScaledVector(up, groundSceneryView ? 28 : 12);
-    } else {
-      this.cameraDesired.copy(this.position)
-        .addScaledVector(backward, groundSceneryView ? 82 : 43)
-        .addScaledVector(right, 22)
-        .addScaledVector(up, groundSceneryView ? 34 : 19);
-    }
-    this.cameraTarget.lerp(this.cameraDesired, 1 - Math.exp(-delta * 2.8));
-    this.camera.position.copy(this.cameraTarget);
-    this.lookTarget.copy(this.position)
-      .addScaledVector(this.forward, groundSceneryView ? 480 : 17)
-      .add(new THREE.Vector3(0, groundSceneryView ? 20 : 3.2, 0));
-=======
     const cinematic = this.cameraMode === "cinematic";
     const orbitYaw = this.yaw + this.cameraOrbitYaw + (cinematic ? 0.42 : 0);
     const elevation = THREE.MathUtils.clamp(
@@ -645,7 +623,6 @@ export class FlightSimulator {
     this.cameraTarget.lerp(this.cameraDesired, 1 - Math.exp(-delta * 2.8));
     this.camera.position.copy(this.cameraTarget);
     this.lookTarget.copy(this.position).add(up.multiplyScalar(1.5));
->>>>>>> 79a8abb (New Airbus A320 flight dynamics model and landing gear simulation added. Updated README and ROADMAP with new features. Added license and package-lock files.)
     this.camera.lookAt(this.lookTarget);
   }
 
@@ -657,8 +634,8 @@ export class FlightSimulator {
     const heading = (THREE.MathUtils.radToDeg(this.yaw) + 360) % 360;
     const gateAvailable = this.onGround
       && this.speed < 1.2
-      && Math.abs(this.position.x - 190) < 18
-      && Math.abs(this.position.z) < 29;
+      && Math.abs(this.position.x - (this.airport.mapX + 190)) < 18
+      && Math.abs(this.position.z - this.airport.mapZ) < 29;
     let phase = "PARKED";
     if (!this.onGround) phase = altitudeAgl > 18 ? "AIRBORNE" : "ROTATION";
     else if (this.speed > 8) phase = "TAXI";
