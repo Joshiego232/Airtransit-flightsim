@@ -495,18 +495,32 @@ function createTerminalInterior(scene: THREE.Object3D, airport: AirportConfig) {
     addBox(scene, [0.15, 1.2, 1.8], [325.9, 2.65, z], screenGlow, { cast: false });
   }
   const terminalGateCount = Math.max(5, airport.gateCount);
+  const gateCounters = new THREE.InstancedMesh(new THREE.BoxGeometry(7, 1.3, 5), counter, terminalGateCount);
+  const gateScreens = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 3.2, 8), screen, terminalGateCount);
+  const gateSignTexture = makeTextTexture("GATE", 256, 180, "#f5d875");
+  const gateSigns = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(3.2, 2.2),
+    new THREE.MeshBasicMaterial({ map: gateSignTexture, transparent: true, side: THREE.DoubleSide }),
+    terminalGateCount
+  );
   for (let i = 0; i < terminalGateCount; i += 1) {
     const z = terminalGateCount === 1 ? 0 : -88 + (176 * i) / (terminalGateCount - 1);
-    addBox(scene, [7, 1.3, 5], [245, 1, z], counter);
-    addBox(scene, [1.8, 3.2, 8], [251, 8.5, z], screen);
-    const gateTexture = makeTextTexture(String(i + 1).padStart(2, "0"), 256, 180, "#f5d875");
-    const gateLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 2.2),
-      new THREE.MeshBasicMaterial({ map: gateTexture, transparent: true, side: THREE.DoubleSide })
-    );
-    gateLabel.position.set(250, 8.5, z - 4.1);
-    scene.add(gateLabel);
+    dummy.position.set(245, 1, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    gateCounters.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(251, 8.5, z);
+    dummy.updateMatrix();
+    gateScreens.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(250, 8.5, z - 4.1);
+    dummy.updateMatrix();
+    gateSigns.setMatrixAt(i, dummy.matrix);
   }
+  gateCounters.instanceMatrix.needsUpdate = true;
+  gateScreens.instanceMatrix.needsUpdate = true;
+  gateSigns.instanceMatrix.needsUpdate = true;
+  scene.add(gateCounters, gateScreens, gateSigns);
   addBox(scene, [14, 5, 0.8], [297, 13, -86.3], screen);
   addBox(scene, [12, 3.4, 0.1], [297, 13, -85.8], screenGlow, { cast: false });
   addBox(scene, [0.2, 3.4, 12], [290, 13, -85.7], screen, { cast: false });
@@ -639,21 +653,43 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
     { length: gateCount },
     (_, index) => gateCount === 1 ? 0 : -88 * gateScale + (176 * gateScale * index) / (gateCount - 1)
   );
+  const standLineA = new THREE.InstancedMesh(new THREE.BoxGeometry(72, 0.06, 0.8), yellow, gateCount);
+  const standLineB = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 0.06, 48), yellow, gateCount);
+  const standLineC = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 0.06, 28), white, gateCount);
+  const standLineD = new THREE.InstancedMesh(new THREE.BoxGeometry(36, 0.05, 0.6), white, gateCount);
+  const gateLabelTexture = makeTextTexture("GATE", 160, 160, "#f6d85b");
+  const gateLabels = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(5, 5),
+    new THREE.MeshBasicMaterial({ map: gateLabelTexture, transparent: true, side: THREE.DoubleSide }),
+    gateCount
+  );
+  const standDummy = new THREE.Object3D();
   for (let gate = 0; gate < gateStandZs.length; gate += 1) {
     const z = gateStandZs[gate];
-    addBox(scene, [72, 0.06, 0.8], [199, 0.38, z + 24], yellow, { cast: false });
-    addBox(scene, [0.8, 0.06, 48], [166, 0.38, z], yellow, { cast: false });
-    addBox(scene, [0.8, 0.06, 28], [232, 0.38, z], white, { cast: false });
-    addBox(scene, [36, 0.05, 0.6], [192, 0.39, z], white, { cast: false });
-    const labelTexture = makeTextTexture(`G${String(gate + 1).padStart(2, "0")}`, 160, 160, "#f6d85b");
-    const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(5, 5),
-      new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, side: THREE.DoubleSide })
-    );
-    label.rotation.x = -Math.PI / 2;
-    label.position.set(196, 0.42, z + 7);
-    scene.add(label);
+    standDummy.position.set(199, 0.38, z + 24);
+    standDummy.rotation.set(0, 0, 0);
+    standDummy.updateMatrix();
+    standLineA.setMatrixAt(gate, standDummy.matrix);
+    standDummy.position.set(166, 0.38, z);
+    standDummy.updateMatrix();
+    standLineB.setMatrixAt(gate, standDummy.matrix);
+    standDummy.position.set(232, 0.38, z);
+    standDummy.updateMatrix();
+    standLineC.setMatrixAt(gate, standDummy.matrix);
+    standDummy.position.set(192, 0.39, z);
+    standDummy.updateMatrix();
+    standLineD.setMatrixAt(gate, standDummy.matrix);
+    standDummy.position.set(196, 0.42, z + 7);
+    standDummy.rotation.set(-Math.PI / 2, 0, 0);
+    standDummy.updateMatrix();
+    gateLabels.setMatrixAt(gate, standDummy.matrix);
   }
+  standLineA.instanceMatrix.needsUpdate = true;
+  standLineB.instanceMatrix.needsUpdate = true;
+  standLineC.instanceMatrix.needsUpdate = true;
+  standLineD.instanceMatrix.needsUpdate = true;
+  gateLabels.instanceMatrix.needsUpdate = true;
+  scene.add(standLineA, standLineB, standLineC, standLineD, gateLabels);
   // Apron shoulder and apron service roads.
   addBox(scene, [38, 0.22, 348], [346, 0.1, 0], makeMaterial(0x6d7471, 0.97), { cast: false });
   addBox(scene, [360, 0.2, 15], [210, 0.1, 208], asphalt, { cast: false });
