@@ -5,7 +5,7 @@ export const WORLD_CONFIG = {
   sizeKm: 4096,
   sizeMetres: 4_096_000,
   halfSizeMetres: 2_048_000,
-  terrainChunkKm: 16
+  targetTerrainChunkKm: 16
 } as const;
 
 /**
@@ -22,7 +22,7 @@ export const AIRPORTS: AirportConfig[] = [
     runway: "09/27 · 18/36 · 04/22 · 13/31",
     runwayLengthM: 4200,
     runwayCount: 4,
-    gateCount: 12,
+    gateCount: 72,
     airportClass: "Mega hub",
     region: "Central Aurelia",
     environment: "coastal",
@@ -39,7 +39,7 @@ export const AIRPORTS: AirportConfig[] = [
     runway: "08/26 · 17/35 · 12/30",
     runwayLengthM: 3600,
     runwayCount: 3,
-    gateCount: 10,
+    gateCount: 42,
     airportClass: "Major hub",
     region: "Silver Coast",
     environment: "coastal",
@@ -56,7 +56,7 @@ export const AIRPORTS: AirportConfig[] = [
     runway: "11/29 · 02/20",
     runwayLengthM: 3100,
     runwayCount: 2,
-    gateCount: 8,
+    gateCount: 24,
     airportClass: "International",
     region: "Northern Highlands",
     environment: "highland",
@@ -73,7 +73,7 @@ export const AIRPORTS: AirportConfig[] = [
     runway: "14/32",
     runwayLengthM: 2450,
     runwayCount: 1,
-    gateCount: 6,
+    gateCount: 8,
     airportClass: "Regional",
     region: "Eastern Plains",
     environment: "temperate",
