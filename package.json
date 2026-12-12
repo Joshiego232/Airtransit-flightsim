@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A browser-based flight simulator with a near-full-scale Jamaica terrain world and Norman Manley International Airport.",
+  "description": "A browser-based flight simulator set in the fictional Aurelia world, with selectable airports and aircraft.",
   "engines": {
     "node": ">=20.0.0"
   },
