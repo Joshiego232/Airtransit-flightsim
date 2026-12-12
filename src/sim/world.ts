@@ -494,9 +494,9 @@ function createTerminalInterior(scene: THREE.Object3D, airport: AirportConfig) {
     addBox(scene, [0.5, 2.1, 2.8], [326.2, 2.6, z], screen);
     addBox(scene, [0.15, 1.2, 1.8], [325.9, 2.65, z], screenGlow, { cast: false });
   }
-  const terminalGateCount = Math.max(5, Math.min(12, airport.gateCount));
+  const terminalGateCount = Math.max(5, airport.gateCount);
   for (let i = 0; i < terminalGateCount; i += 1) {
-    const z = terminalGateCount === 1 ? 0 : -72 + (144 * i) / (terminalGateCount - 1);
+    const z = terminalGateCount === 1 ? 0 : -88 + (176 * i) / (terminalGateCount - 1);
     addBox(scene, [7, 1.3, 5], [245, 1, z], counter);
     addBox(scene, [1.8, 3.2, 8], [251, 8.5, z], screen);
     const gateTexture = makeTextTexture(String(i + 1).padStart(2, "0"), 256, 180, "#f5d875");
@@ -627,14 +627,17 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
     ], 0xe6c64b, 0.55);
     addBox(scene, [25, 0.22, 20], [65, 0.12, z], asphalt, { cast: false });
   }
-  // Apron and five marked terminal stands.
-  addBox(scene, [310, 0.36, 390], [230, 0.15, 0], concrete, { cast: false });
+  // Apron stand capacity scales with the airport's published gate count.
+  const gateCount = Math.max(5, airport.gateCount);
+  const gateScale = Math.max(1, (gateCount * 50) / 176);
+  const gateSpan = 176 * gateScale;
+  const apronDepth = gateSpan + 80;
+  addBox(scene, [310, 0.36, apronDepth], [230, 0.15, 0], concrete, { cast: false });
   const apronEdge = makeMaterial(0x565f61, 0.98);
-  addBox(scene, [5, 0.16, 390], [77, 0.12, 0], apronEdge, { cast: false });
-  const detailedGateCount = Math.max(5, Math.min(12, airport.gateCount));
+  addBox(scene, [5, 0.16, apronDepth], [77, 0.12, 0], apronEdge, { cast: false });
   const gateStandZs = Array.from(
-    { length: detailedGateCount },
-    (_, index) => detailedGateCount === 1 ? 0 : -112 + (224 * index) / (detailedGateCount - 1)
+    { length: gateCount },
+    (_, index) => gateCount === 1 ? 0 : -88 * gateScale + (176 * gateScale * index) / (gateCount - 1)
   );
   for (let gate = 0; gate < gateStandZs.length; gate += 1) {
     const z = gateStandZs[gate];
@@ -642,7 +645,7 @@ function createAirportGround(scene: THREE.Object3D, grassTexture: THREE.Texture,
     addBox(scene, [0.8, 0.06, 48], [166, 0.38, z], yellow, { cast: false });
     addBox(scene, [0.8, 0.06, 28], [232, 0.38, z], white, { cast: false });
     addBox(scene, [36, 0.05, 0.6], [192, 0.39, z], white, { cast: false });
-    const labelTexture = makeTextTexture(String(gate + 1).padStart(2, "0"), 160, 160, "#f6d85b");
+    const labelTexture = makeTextTexture(`G${String(gate + 1).padStart(2, "0")}`, 160, 160, "#f6d85b");
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(5, 5),
       new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true, side: THREE.DoubleSide })
@@ -1161,22 +1164,29 @@ export function createAirportWorld(scene: THREE.Object3D, airport: AirportConfig
   airportRoot.add(terrain);
 
   createAirportGround(airportRoot, grassTexture, asphaltTexture, airport);
-  createTerminal(airportRoot, airport);
-  createTerminalInterior(airportRoot, airport);
+  const terminalRoot = new THREE.Group();
+  terminalRoot.name = `${airport.name} terminal and concourse`;
+  terminalRoot.scale.z = Math.max(1, (airport.gateCount * 50) / 176);
+  airportRoot.add(terminalRoot);
+  createTerminal(terminalRoot, airport);
+  createTerminalInterior(terminalRoot, airport);
   createAirportLandside(airportRoot);
   createMaintenanceApron(airportRoot);
   createAirportFurniture(airportRoot);
   createCity(airportRoot);
   createTrees(airportRoot);
   createGrassTufts(airportRoot, terrainHeight);
-  const detailedGateCount = Math.max(5, Math.min(12, airport.gateCount));
+  const detailedGateCount = Math.max(5, airport.gateCount);
+  const gateScale = Math.max(1, (detailedGateCount * 50) / 176);
   const gatePositions = Array.from(
     { length: detailedGateCount },
-    (_, index) => detailedGateCount === 1 ? 0 : -112 + (224 * index) / (detailedGateCount - 1)
+    (_, index) => detailedGateCount === 1 ? 0 : -88 * gateScale + (176 * gateScale * index) / (detailedGateCount - 1)
   );
-  const bridge = createJetBridge(airportRoot, gatePositions[Math.floor(gatePositions.length / 2)]);
-  gatePositions.filter((z) => z !== gatePositions[Math.floor(gatePositions.length / 2)])
-    .forEach((z) => createJetBridge(airportRoot, z));
+  const activeGateIndex = Math.floor(gatePositions.length / 2);
+  const bridge = createJetBridge(airportRoot, gatePositions[activeGateIndex]);
+  gatePositions.forEach((z, index) => {
+    if (index !== activeGateIndex && index % 4 === 0) createJetBridge(airportRoot, z);
+  });
 
   scene.add(airportRoot);
 
