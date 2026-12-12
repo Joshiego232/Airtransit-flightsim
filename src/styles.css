@@ -227,6 +227,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--teal-bright
 .start-block { margin: 0 0 20px; }
 .start-block .section-label, .callsign-field .section-label { display: block; margin: 0 0 9px; color: #8daba8; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.airport-options { grid-template-columns: 1fr; }
+.airport-option-icon { flex-basis: 48px; width: 48px; font-family: var(--mono); font-size: 9px; letter-spacing: .04em; }
 .start-option {
   display: flex;
   min-width: 0;
