@@ -10,6 +10,7 @@ export interface AirportConfig {
   country: string;
   runway: string;
   runwayLengthM: number;
+  elevationM: number;
   runwayCount: number;
   gateCount: number;
   airportClass: "Regional" | "International" | "Major hub" | "Mega hub";
