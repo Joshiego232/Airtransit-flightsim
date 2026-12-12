@@ -998,7 +998,11 @@ function fictionalTerrainHeight(x: number, z: number): number {
   let height = raw;
   for (const airport of AIRPORTS) {
     const distance = Math.hypot(x - airport.mapX, z - airport.mapZ);
-    const flatten = 1 - THREE.MathUtils.smoothstep(distance, 1_500, 5_500);
+    // The flat core is larger than the 8 km global mesh spacing so distant runways
+    // sit on the same configured elevation instead of being buried by coarse terrain.
+    const flatRadius = Math.max(6_500, airport.runwayLengthM / 2 + 4_500);
+    const fadeRadius = flatRadius + 8_000;
+    const flatten = 1 - THREE.MathUtils.smoothstep(distance, flatRadius, fadeRadius);
     if (flatten > 0) {
       height = height * (1 - flatten) + airport.elevationM * flatten;
     }
@@ -1066,10 +1070,12 @@ function addDistantAirport(scene: THREE.Object3D, airport: AirportConfig) {
   const terminalMaterial = makeMaterial(0x9ba9a8, 0.78);
   for (let runwayIndex = 0; runwayIndex < airport.runwayCount; runwayIndex += 1) {
     const x = -140 * runwayIndex;
-    addBox(airportRoot, [58, 0.34, Math.max(1_450, airport.runwayLengthM * 0.58)], [x, 0.18, 0], runwayMaterial, { cast: false });
-    for (let end of [-1, 1]) {
-      addBox(airportRoot, [2.2, 0.05, 45], [x - 24, 0.38, end * 640], makeMaterial(0xe7e9df, 0.85), { cast: false });
-      addBox(airportRoot, [2.2, 0.05, 45], [x + 24, 0.38, end * 640], makeMaterial(0xe7e9df, 0.85), { cast: false });
+    const runwayHalfLength = airport.runwayLengthM / 2;
+    addBox(airportRoot, [58, 0.34, airport.runwayLengthM], [x, 0.18, 0], runwayMaterial, { cast: false });
+    for (const end of [-1, 1]) {
+      const thresholdZ = end * (runwayHalfLength - 8);
+      addBox(airportRoot, [2.2, 0.05, 45], [x - 24, 0.38, thresholdZ], makeMaterial(0xe7e9df, 0.85), { cast: false });
+      addBox(airportRoot, [2.2, 0.05, 45], [x + 24, 0.38, thresholdZ], makeMaterial(0xe7e9df, 0.85), { cast: false });
     }
   }
   addBox(airportRoot, [190, 18, 56], [205, 9, 0], terminalMaterial);
